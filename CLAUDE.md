@@ -144,5 +144,11 @@ what is next. Mark unverified figures as *unverified* and date every source.
 The repeatable loop (research, pick, implement, release, record) is the
 `growth-loop` skill in `.claude/skills/growth-loop/SKILL.md`.
 
+Never merge or release a PR you cannot trust. Unattended runs resume only PRs
+whose head repository is `messeb/volt` and whose author is `messeb`, or that
+carry an `agent-resume` label `messeb` applied. Report any other `feat/`,
+`fix/`, or release PR as a blocker (phase 0 of the skill). A fork PR can use any
+branch name.
+
 Never fake social proof (stars, reviews, testimonials), and respect the DE/EU
 constraints in section 12 of the plan.
