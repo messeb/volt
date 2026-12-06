@@ -61,6 +61,25 @@ recording 1.6.0 since `v1.6.0`).
   breaks on tags that contain commas; a small scanner per RFC 9110 was not more
   code than the split.
 - **Version.** New public API, backward compatible: minor, 1.7.0.
+- **Released.** [v1.7.0](https://github.com/messeb/volt/releases/tag/v1.7.0)
+  on 2026-12-06 by the scheduled run, with no human step: feature PR
+  [#73](https://github.com/messeb/volt/pull/73) squash-merged, Prepare Release
+  and Release started with `repository_dispatch`, back-merge
+  [#74](https://github.com/messeb/volt/pull/74) (versions only) merged with a
+  merge commit, and `v1.7.0` is reachable from `main`. Verified as a stranger:
+  the jar (124,268 bytes) and `.sha256` downloaded without credentials,
+  `sha256sum -c` passed, and a source-launcher program run against the release
+  jar over a real socket got `200` with `ETag: W/"8-A3ySFO73TMOIfzpPCFtOFw"`
+  for `{"id":1}`, then `304` with no body or `Content-Type` but with
+  `X-Content-Type-Options: nosniff`; a handler's `"v7"` answered `W/"v7"` with
+  `304`; and a malformed `"x";<tag>` got the full `200`.
+- **Release friction.** None this time: every job on PR #73, on the
+  `release/1.7.0` push, and on back-merge PR #74 passed on the first run, so the
+  Maven Central `429` from the 1.6.0 release did not recur.
+- **Metric baseline (read 2026-12-06).** Jar `download_count`: v1.7.0 0 (read
+  right after the agent's own download; the counter lags), v1.6.0 2 (0 at the
+  last reading), v1.5.0 2. The rises again match the agents' own verification
+  downloads; still no sign of external use.
 - **Next.** The docs track is now overdue for a sixth run: idea 3 ("Limits"
   section) and idea 4 (`llms.txt` and a user `SKILL.md`). Feature candidates
   left: compression (180), server-sent events (125, needs a streamed response
@@ -584,12 +603,13 @@ Issue [#27](https://github.com/messeb/volt/issues/27), pull request
 
 Facts taken from the repository (`README.md`, `CHANGELOG.md`):
 
-- Version 1.6.0, released 2026-12-06 (1.0.0 was 2026-08-14).
+- Version 1.7.0, released 2026-12-06 (1.0.0 was 2026-08-14).
 - Fluent routing, route-option auth (API key and bearer), CORS, middleware, a
   dependency-free JSON codec, `VoltTest`, request logging (1.1.0), static
   file serving (1.2.0), request IDs (1.3.0), static resources from the
-  class path (1.4.0), security headers on every response (1.5.0), and cookies
-  with secure defaults (1.6.0).
+  class path (1.4.0), security headers on every response (1.5.0), cookies
+  with secure defaults (1.6.0), and opt-in ETags with `304` for dynamic
+  responses (1.7.0).
 - The README states what is not there yet: built-in rate limiting, metrics,
   and TLS configuration. Request logging was on that list until issue #34. The startup, heap, throughput, and
   jar-size figures are "targets, not verified guarantees", and the current core
