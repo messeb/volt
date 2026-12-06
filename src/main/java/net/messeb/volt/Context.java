@@ -39,6 +39,7 @@ public final class Context {
     private volatile Map<String, List<String>> queryParameters;
     private volatile FutureTask<Map<String, List<String>>> formParametersTask;
     private volatile FutureTask<byte[]> requestBodyTask;
+    private volatile Map<String, String> requestCookies;
     private int status = 200;
     private byte[] responseBody;
     private Path responseFile;
@@ -180,6 +181,103 @@ public final class Context {
             return null;
         }
         return token;
+    }
+
+    /**
+     * Returns the value of the named request cookie, or {@code null} when the request
+     * does not carry it. When a name appears more than once, the first value wins.
+     * Values are returned as sent, without URL decoding; surrounding double quotes are
+     * removed.
+     *
+     * @throws IllegalArgumentException if the name is not a valid cookie name
+     */
+    public String cookie(String name) {
+        Cookie.validateName(name);
+        return cookies().get(name);
+    }
+
+    /**
+     * Returns every request cookie as an unmodifiable map in the order sent. Pairs that
+     * are not {@code name=value} with a token name and cookie-octet value are skipped,
+     * so a malformed {@code Cookie} header never fails the request.
+     */
+    public Map<String, String> cookies() {
+        Map<String, String> parsed = requestCookies;
+        if (parsed == null) {
+            parsed = parseCookies(exchange.getRequestHeaders().get("Cookie"));
+            requestCookies = parsed;
+        }
+        return parsed;
+    }
+
+    /**
+     * Adds a {@code Set-Cookie} header with the secure defaults of
+     * {@link Cookie#of(String, String)}: {@code Path=/}, {@code HttpOnly}, and
+     * {@code SameSite=Lax}.
+     *
+     * @throws IllegalArgumentException if the name or value is invalid
+     * @throws IllegalStateException if the response is already committed
+     */
+    public Context cookie(String name, String value) {
+        return cookie(Cookie.of(name, value));
+    }
+
+    /**
+     * Adds a {@code Set-Cookie} header for the given cookie.
+     *
+     * @throws IllegalStateException if the response is already committed, or the cookie
+     *     breaks the {@code SameSite=None} or name prefix rules
+     */
+    public Context cookie(Cookie cookie) {
+        Objects.requireNonNull(cookie, "cookie");
+        ensureMutable();
+        responseHeaders.add("Set-Cookie", cookie.toSetCookieHeader());
+        return this;
+    }
+
+    /**
+     * Tells the browser to delete the named cookie set with {@code Path=/} and no
+     * {@code Domain}. Use {@link #clearCookie(Cookie)} for a cookie set with another
+     * path or domain, or with the {@code __Secure-} or {@code __Host-} prefix.
+     */
+    public Context clearCookie(String name) {
+        return clearCookie(Cookie.of(name, ""));
+    }
+
+    /**
+     * Tells the browser to delete the cookie with the same name, path, and domain as the
+     * given one: the value is sent empty with {@code Max-Age=0}, and the other attributes
+     * are kept so that prefixed cookies are accepted.
+     */
+    public Context clearCookie(Cookie cookie) {
+        Objects.requireNonNull(cookie, "cookie");
+        ensureMutable();
+        responseHeaders.add("Set-Cookie", cookie.toClearHeader());
+        return this;
+    }
+
+    static Map<String, String> parseCookies(List<String> headerValues) {
+        if (headerValues == null || headerValues.isEmpty()) {
+            return Map.of();
+        }
+        var cookies = new LinkedHashMap<String, String>();
+        for (String headerValue : headerValues) {
+            for (String pair : headerValue.split(";")) {
+                int equals = pair.indexOf('=');
+                if (equals < 0) {
+                    continue;
+                }
+                String name = pair.substring(0, equals).trim();
+                String value = pair.substring(equals + 1).trim();
+                if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
+                    value = value.substring(1, value.length() - 1);
+                }
+                if (Cookie.isToken(name) && Cookie.isCookieOctets(value)) {
+                    cookies.putIfAbsent(name, value);
+                }
+            }
+        }
+        return Collections.unmodifiableMap(cookies);
     }
 
     public byte[] bodyBytes() {
