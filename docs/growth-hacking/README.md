@@ -60,6 +60,26 @@ nothing unreleased.
   the built-in log line but not custom sinks. **Needs maintainer:** accept that
   source break in a minor release, or wait for 2.0.
 - **Version.** New public API, backward compatible: minor, 1.3.0.
+- **Released.** [v1.3.0](https://github.com/messeb/volt/releases/tag/v1.3.0)
+  on 2026-12-06 by the scheduled run, with no human step: feature PR
+  [#53](https://github.com/messeb/volt/pull/53) squash-merged, Prepare Release
+  and Release started with `repository_dispatch`, back-merge
+  [#54](https://github.com/messeb/volt/pull/54) merged with a merge commit, and
+  `v1.3.0` is reachable from `main`. Verified as a stranger: the jar
+  (105,814 bytes) and `.sha256` downloaded without credentials,
+  `sha256sum -c` passed, and a program run against the release jar kept a safe
+  `X-Request-Id: edge-42`, replaced `a b<script>` with a UUID, sent an ID on a
+  `404`, and logged `GET /hi 200 51 ms id=edge-42`.
+- **Release friction.** None. The only snag was in the agent's own wait loop
+  (it polled `release/1.3.0` before Prepare Release had created it), not in
+  the pipeline.
+- **Metric baseline (read 2026-12-06).** Jar `download_count`: v1.3.0 0 (read
+  minutes after the agent's own verification download, so the counter lags),
+  v1.2.0 2, v1.1.0 2, v1.0.1 2. Every count so far is explained by the agent's
+  own verification downloads, so external downloads are still effectively zero.
+  Distribution, not features, is now the binding constraint: ideas 3 to 5 (the
+  "Limits" section, `llms.txt`, and the comparison page) deserve a docs pass
+  before the next feature.
 - **Next.** Rate limiting (runner-up) if the maintainer accepts an in-memory,
   per-instance limiter keyed by something the app chooses; otherwise classpath
   resources for `staticFiles`. Idea 3 (one "Limits" section) stays next on the
@@ -274,10 +294,10 @@ Issue [#27](https://github.com/messeb/volt/issues/27), pull request
 
 Facts taken from the repository (`README.md`, `CHANGELOG.md`):
 
-- Version 1.2.0, released 2026-12-06 (1.0.0 was 2026-08-14).
+- Version 1.3.0, released 2026-12-06 (1.0.0 was 2026-08-14).
 - Fluent routing, route-option auth (API key and bearer), CORS, middleware, a
-  dependency-free JSON codec, `VoltTest`, request logging (1.1.0), and static
-  file serving (1.2.0).
+  dependency-free JSON codec, `VoltTest`, request logging (1.1.0), static
+  file serving (1.2.0), and request IDs (1.3.0).
 - The README states what is not there yet: built-in rate limiting, metrics,
   and TLS configuration. Request logging was on that list until issue #34. The startup, heap, throughput, and
   jar-size figures are "targets, not verified guarantees", and the current core
