@@ -68,6 +68,29 @@ Issue [#43](https://github.com/messeb/volt/issues/43). First pass of the
   streamed body, which `Context` now has internally. The same path can later
   back a public `ctx.file(...)` like Express `res.sendFile`.
 - **Version.** New public API, backward compatible: minor, 1.2.0.
+- **Released.** [v1.2.0](https://github.com/messeb/volt/releases/tag/v1.2.0)
+  on 2026-12-06, started by the agent with `repository_dispatch`
+  (Prepare Release, the `1.2.0-rc` publish, then Release), back-merged with a
+  merge commit in [#47](https://github.com/messeb/volt/pull/47). Verified as a
+  stranger: the jar (104,155 bytes) and `.sha256` downloaded without
+  credentials, `sha256sum -c` passed, and a program run against the release
+  jar served `index.html`, answered `404` for `/.env` and `/%2e%2e/secret.txt`,
+  and still required the app-wide API key on `/api/health`.
+- **Release friction.** None: the first release with no human click. The only
+  manual step left is the maintainer's review, which happened after the fact
+  (see the trust fix below).
+- **Metric baseline (read 2026-12-06).** Release asset `download_count`:
+  v1.2.0 jar 0, v1.1.0 jar 2, v1.0.1 jar 2. The 1.0.1 and 1.1.0 counts are
+  most likely the agent's own verification downloads, so external downloads
+  are effectively zero. The counter lags; re-read it a week after a release.
+- **Trust fix found during the run.** A maintainer review of the new skill
+  found that phase 0 would resume and release *any* open `feat/` or `fix/`
+  PR, including one from a fork. Fixed before the release in
+  [#45](https://github.com/messeb/volt/pull/45): unattended runs resume only
+  PRs whose head repository is `messeb/volt` and whose author is `messeb` (or
+  that carry an `agent-resume` label `messeb` applied), and report anything
+  else as a blocker. Lesson: an agent loop that can release needs an explicit
+  trust boundary on its inputs, not just on its own commands.
 - **Next.** Request IDs (runner-up). Then classpath resources for
   `staticFiles`, so a single jar can carry its UI. Idea 3 (one "Limits"
   section) stays next on the docs track.
@@ -93,8 +116,11 @@ Issue [#34](https://github.com/messeb/volt/issues/34).
   data under the GDPR, see section 12). Paths stay percent-encoded, so a
   request cannot forge log lines. A comparison page (idea 5) can show this:
   "access logs that are GDPR-friendly and credential-free by default".
-- **Version.** New public API, backward compatible: the next release is a
-  minor, 1.1.0.
+- **Version.** New public API, backward compatible: minor.
+  [v1.1.0](https://github.com/messeb/volt/releases/tag/v1.1.0) shipped it on
+  2026-12-06, the first release started with `repository_dispatch`
+  ([#39](https://github.com/messeb/volt/pull/39)), and was verified from the
+  release jar.
 - **Next.** Idea 3 (one "Limits" section) on the growth track. On the feature
   track, rate limiting is the next gap the README names, and the `RequestLog`
   sink is a natural place to count requests for metrics later.
@@ -195,9 +221,10 @@ Issue [#27](https://github.com/messeb/volt/issues/27), pull request
 
 Facts taken from the repository (`README.md`, `CHANGELOG.md`):
 
-- Version 1.0.0, released 2026-08-14.
+- Version 1.2.0, released 2026-12-06 (1.0.0 was 2026-08-14).
 - Fluent routing, route-option auth (API key and bearer), CORS, middleware, a
-  dependency-free JSON codec, and `VoltTest`.
+  dependency-free JSON codec, `VoltTest`, request logging (1.1.0), and static
+  file serving (1.2.0).
 - The README states what is not there yet: built-in rate limiting, metrics,
   and TLS configuration. Request logging was on that list until issue #34. The startup, heap, throughput, and
   jar-size figures are "targets, not verified guarantees", and the current core
@@ -239,8 +266,8 @@ the source was read.
 
 **First-week features (read 2026-12-06).** Static files are built into Express
 and every reviewed Java framework (Javalin `config.staticFiles`, Jooby
-`assets`, Helidon static content, Vert.x `StaticHandler`); Volt adds them in the next
-minor release. Ktor ships `RateLimit`, `CallId`, and `Compression` plugins
+`assets`, Helidon static content, Vert.x `StaticHandler`); Volt has them from
+1.2.0. Ktor ships `RateLimit`, `CallId`, and `Compression` plugins
 ([docs](https://ktor.io/docs/server-rate-limit.html)). Helidon and Jooby expose
 health endpoints. Vert.x's `StaticHandler` CVE history (2019, 2023, 2026) shows
 file serving is where small frameworks get hurt, so Volt's traversal tests are a
@@ -415,7 +442,9 @@ this draft. Confirm before acting.
 
 **Days 30-60: one structural fix and the agent probe.**
 - ~~Attach the jar to every GitHub Release.~~ Done in 1.0.1.
-- Add `llms.txt` and one `SKILL.md`.
+- Add `llms.txt` and one `SKILL.md`. (A *contributor* skill now exists:
+  `.claude/skills/growth-loop/SKILL.md` runs this plan's loop. The *user*
+  skill for writing Volt apps is still open.)
 - Run the five-prompt agent benchmark with and without the skill. Publish the
   results, including negative ones.
 - Learn: whether the skill improves compile and test pass rates for
