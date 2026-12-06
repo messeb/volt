@@ -67,6 +67,24 @@ nothing unreleased (only the docs commit recording 1.3.0 since `v1.3.0`).
   when only jars were used, because a jar has no resource named `""`; the test
   now uses a class path directory too.
 - **Version.** New public API, backward compatible: minor, 1.4.0.
+- **Released.** [v1.4.0](https://github.com/messeb/volt/releases/tag/v1.4.0)
+  on 2026-12-06 by the scheduled run, with no human step: feature PR
+  [#58](https://github.com/messeb/volt/pull/58) squash-merged, Prepare Release
+  and Release started with `repository_dispatch`, back-merge
+  [#59](https://github.com/messeb/volt/pull/59) (versions only) merged with a
+  merge commit, and `v1.4.0` is reachable from `main`. Verified as a stranger:
+  the jar (112,222 bytes) and `.sha256` downloaded without credentials,
+  `sha256sum -c` passed, and a source-launcher program run against the release
+  jar plus a separate `ui.jar` served `index.html` for `/` and `/docs`,
+  `site.css` as `text/css` with `nosniff` and a `Content-Length`, answered
+  `404` for `/../secret.properties` and `/%2e%2e/secret.properties` (a file at
+  the jar's root), and refused `/` as the root.
+- **Release friction.** None in the pipeline. One transient `502` from the
+  GitHub API while polling the release branch; the next poll succeeded.
+- **Metric baseline (read 2026-12-06).** Jar `download_count`: v1.4.0 0 (read
+  right after the agent's own download; the counter lags), v1.3.0 1 (0 at the
+  last reading; the agent's own verification download), v1.2.0 2, v1.1.0 2,
+  v1.0.1 2. Still no sign of external downloads.
 - **Next.** Answer section 15, question 9 (rate limiting). Without an answer,
   the docs track is overdue: idea 3 ("Limits" section) and idea 4
   (`llms.txt` and a user `SKILL.md`) before another feature, because downloads
@@ -354,10 +372,11 @@ Issue [#27](https://github.com/messeb/volt/issues/27), pull request
 
 Facts taken from the repository (`README.md`, `CHANGELOG.md`):
 
-- Version 1.3.0, released 2026-12-06 (1.0.0 was 2026-08-14).
+- Version 1.4.0, released 2026-12-06 (1.0.0 was 2026-08-14).
 - Fluent routing, route-option auth (API key and bearer), CORS, middleware, a
   dependency-free JSON codec, `VoltTest`, request logging (1.1.0), static
-  file serving (1.2.0), and request IDs (1.3.0).
+  file serving (1.2.0), request IDs (1.3.0), and static resources from the
+  class path (1.4.0).
 - The README states what is not there yet: built-in rate limiting, metrics,
   and TLS configuration. Request logging was on that list until issue #34. The startup, heap, throughput, and
   jar-size figures are "targets, not verified guarantees", and the current core
