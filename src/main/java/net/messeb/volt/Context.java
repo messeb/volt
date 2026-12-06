@@ -170,6 +170,55 @@ public final class Context {
         return header("User-Agent");
     }
 
+    /**
+     * Picks the response media type the client prefers from {@code types}, the way
+     * Express's {@code req.accepts} does. The {@code Accept} request field is read per
+     * RFC 9110 section 12.5.1: {@code type/subtype}, {@code type/*}, and {@code *}{@code /*}
+     * ranges with {@code q} weights, where {@code q=0} refuses and the most specific
+     * matching range sets an offer's weight. Offers rank by weight, then by how specific
+     * their range is, then by the range's position in {@code Accept}, then by the order
+     * of {@code types}. Without an {@code Accept} field the first type is returned.
+     * Invalid list members are skipped, and a range with media type parameters (such as
+     * {@code text/html;level=1}) does not match a type offered without them.
+     *
+     * <p>Adds {@code Vary: Accept} to the response, because it now depends on that
+     * header. Error responses start with fresh headers, so throw {@link NotAcceptable},
+     * which carries {@code Vary: Accept}, when nothing is acceptable.
+     *
+     * <pre>{@code
+     * String type = ctx.accepts("application/json", "text/html");
+     * if (type == null) throw new NotAcceptable();
+     * }</pre>
+     *
+     * @param types concrete {@code type/subtype} media types, without wildcards or parameters
+     * @return the preferred element of {@code types}, exactly as passed, or {@code null}
+     *         if the client accepts none of them
+     * @throws NullPointerException if {@code types} or one of its elements is {@code null}
+     * @throws IllegalArgumentException if {@code types} is empty or an element is not a
+     *         concrete media type
+     */
+    public String accepts(String... types) {
+        Objects.requireNonNull(types, "types");
+        if (types.length == 0) {
+            throw new IllegalArgumentException("at least one media type is required");
+        }
+        var offers = new ArrayList<String[]>(types.length);
+        for (String type : types) {
+            Objects.requireNonNull(type, "media type");
+            String[] parsed = ContentNegotiation.concreteType(type);
+            if (parsed == null) {
+                throw new IllegalArgumentException(
+                        "media type must be a concrete type/subtype without parameters: " + type);
+            }
+            offers.add(parsed);
+        }
+        if (!committed && !ContentNegotiation.varyCovers(responseHeaders.get("Vary"), "Accept")) {
+            responseHeaders.add("Vary", "Accept");
+        }
+        int preferred = ContentNegotiation.preferred(exchange.getRequestHeaders().get("Accept"), offers);
+        return preferred < 0 ? null : types[preferred];
+    }
+
     public String bearerToken() {
         String authorization = header("Authorization");
         if (authorization == null || authorization.length() < 8

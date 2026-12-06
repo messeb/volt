@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `ctx.accepts(types...)` picks the response media type from the `Accept`
+  header like Express's `req.accepts`: `q` weights (`q=0` refuses), `type/*`
+  and `*/*` ranges with the most specific range deciding, invalid members
+  skipped, and the first type when `Accept` is missing. It adds `Vary: Accept`.
+  `NotAcceptable` is a `406` `HttpException` that carries `Vary: Accept`
+  ([#88](https://github.com/messeb/volt/issues/88)).
+
 ## [1.9.0] - 2026-12-06
 
 ### Added
