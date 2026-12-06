@@ -64,6 +64,7 @@ public final class Volt implements AutoCloseable {
     private volatile List<Map.Entry<String, String>> securityHeaders = List.of();
     private volatile String requestIdHeader;
     private volatile boolean etags;
+    private volatile int compressionMinimumBytes = -1;
     private volatile State state = State.NEW;
     private volatile HttpServer transport;
     private ExecutorService executor;
@@ -224,6 +225,50 @@ public final class Volt implements AutoCloseable {
         synchronized (lifecycleLock) {
             requireNew("ETags");
             etags = true;
+        }
+        return this;
+    }
+
+    /**
+     * Compresses response bodies of 1024 bytes or more with gzip. See
+     * {@link #compression(int)}.
+     */
+    public Volt compression() {
+        return compression(Compression.DEFAULT_MINIMUM_BYTES);
+    }
+
+    /**
+     * Compresses response bodies held in memory ({@code text}, {@code html},
+     * {@code json}, {@code bytes}) with gzip when the request's {@code Accept-Encoding}
+     * accepts it, the body has at least {@code minimumBytes} bytes, and its
+     * {@code Content-Type} is text, JSON, XML, JavaScript, or SVG. Any status with a
+     * body qualifies, error responses included.
+     *
+     * <p>{@code Accept-Encoding} is parsed strictly (RFC 9110 section 12.5.3): an explicit
+     * {@code gzip;q=0} refuses even when {@code *} is accepted, and a malformed field
+     * means no compression. Whenever a response could have been compressed, it gets
+     * {@code Vary: Accept-Encoding}, so shared caches keep the encodings apart. A
+     * response is sent as is when the handler sets {@code Content-Encoding} or
+     * {@code Cache-Control: no-transform}, when its body is empty, or when gzip would
+     * not make it smaller. A strong {@code ETag} becomes weak when the body is
+     * compressed, because the bytes differ. Static files and class path resources are
+     * not compressed, and request bodies are never decompressed.
+     *
+     * <p>Compressing a response that reflects request input next to a secret, such as
+     * a CSRF token, can leak the secret through the response size (BREACH). Send such
+     * responses with {@code Cache-Control: no-transform}. Off by default; a later call
+     * replaces the minimum.
+     *
+     * @param minimumBytes the smallest body to compress, {@code 0} or more
+     * @throws IllegalArgumentException if {@code minimumBytes} is negative
+     */
+    public Volt compression(int minimumBytes) {
+        if (minimumBytes < 0) {
+            throw new IllegalArgumentException("minimum compressed body size must not be negative");
+        }
+        synchronized (lifecycleLock) {
+            requireNew("compression");
+            compressionMinimumBytes = minimumBytes;
         }
         return this;
     }
@@ -665,6 +710,10 @@ public final class Volt implements AutoCloseable {
             try {
                 if (etags) {
                     context.applyEtag();
+                }
+                int minimumBytes = compressionMinimumBytes;
+                if (minimumBytes >= 0) {
+                    context.applyCompression(minimumBytes);
                 }
                 context.commit();
             } catch (IOException exception) {

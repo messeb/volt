@@ -689,6 +689,39 @@ public final class Context {
         }
     }
 
+    /**
+     * For {@link Volt#compression(int)}: gzips an in-memory body of a compressible type
+     * when the client accepts gzip, adding {@code Vary: Accept-Encoding} whenever the
+     * response could have been compressed.
+     */
+    void applyCompression(int minimumBytes) {
+        if (committed || !responseSelected || responseFile != null || responseResource != null
+                || bodyForbidden(status) || responseBody.length == 0
+                || responseBody.length < minimumBytes
+                || responseHeaders.containsKey("Content-Encoding")
+                || !Compression.compressible(responseHeaders.getFirst("Content-Type"))
+                || Compression.noTransform(responseHeaders.get("Cache-Control"))) {
+            return;
+        }
+        if (!Compression.varyCovers(responseHeaders.get("Vary"))) {
+            responseHeaders.add("Vary", "Accept-Encoding");
+        }
+        if (!Compression.acceptsGzip(exchange.getRequestHeaders().get("Accept-Encoding"))) {
+            return;
+        }
+        byte[] compressed = Compression.gzip(responseBody);
+        if (compressed.length >= responseBody.length) {
+            return;
+        }
+        responseBody = compressed;
+        responseHeaders.set("Content-Encoding", "gzip");
+        List<String> etag = responseHeaders.get("ETag");
+        if (etag != null && etag.size() == 1 && ETags.valid(etag.get(0)) && !etag.get(0).startsWith("W/")) {
+            // The bytes differ from the identity encoding, so a strong tag would be wrong.
+            responseHeaders.set("ETag", "W/" + etag.get(0));
+        }
+    }
+
     void securityHeaders(List<Map.Entry<String, String>> headers) {
         securityHeaders = Objects.requireNonNull(headers, "headers");
     }

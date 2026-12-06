@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `Volt.compression()` and `compression(minimumBytes)` gzip in-memory response
+  bodies (text, JSON, XML, JavaScript, SVG; 1024 bytes or more by default) when
+  `Accept-Encoding` accepts gzip, and add `Vary: Accept-Encoding`. The header is
+  parsed strictly (`gzip;q=0` wins over `*`, malformed means identity);
+  responses with `Content-Encoding` or `Cache-Control: no-transform`, empty
+  bodies, and bodies gzip would not shrink are sent as they are, and a strong
+  `ETag` becomes weak when the body is compressed. Off by default
+  ([#82](https://github.com/messeb/volt/issues/82)).
+
 ## [1.8.0] - 2026-12-06
 
 ### Added
