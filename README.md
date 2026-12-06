@@ -82,23 +82,60 @@ GitHub Packages requires Maven credentials. Configure a `github` server in
 
 ## Quick start
 
+One file: a public health check and an endpoint protected by an API key. This
+is [`examples/QuickStart.java`](examples/QuickStart.java), word for word.
+
+<!-- quickstart:example:start -->
 ```java
+import net.messeb.volt.Auth;
 import net.messeb.volt.Env;
 import net.messeb.volt.Volt;
 
-record User(String name, int age) {}
+public class QuickStart {
+    record Greeting(String message) {
+    }
 
-public class Main {
     public static void main(String[] args) {
+        String expectedKey = Env.get("API_KEY");
         Volt.port(Env.get("PORT", 8080))
-            .get("/health", ctx -> ctx.text("ok"))
-            .get("/users/{id}", ctx -> ctx.json(
-                new User(ctx.pathRequired("id"), ctx.queryInt("age", 18))))
-            .post("/users", ctx -> ctx.status(201).json(ctx.body(User.class)))
-            .start();
+                .apiKey("X-Api-Key", key -> Auth.constantTimeEquals(key, expectedKey))
+                .get("/health", context -> context.text("ok"), Auth.none())
+                .get("/hello/{name}", context -> context.json(
+                        new Greeting("Hello, " + context.pathRequired("name"))))
+                .start();
     }
 }
 ```
+<!-- quickstart:example:end -->
+
+To try it without setting up a package token, run it from a clone with JDK 21+
+and Maven:
+
+```bash
+git clone https://github.com/messeb/volt.git && cd volt
+```
+
+```bash
+mvn -q compile
+```
+
+```bash
+API_KEY=change-me java -cp target/classes examples/QuickStart.java
+```
+
+Then, from a second terminal:
+
+```bash
+curl -H 'X-Api-Key: change-me' localhost:8080/hello/Ada
+```
+
+The response is `{"message":"Hello, Ada"}`. Without the header the same
+request returns `401`, and `/health` answers `ok` without a key.
+
+CI runs these steps on every pull request in a fresh container with
+[`scripts/quickstart-check.sh`](scripts/quickstart-check.sh). It fails if the
+README block and the example file drift apart, and it reports the time from
+build to first authenticated `200` in the job summary.
 
 The equivalent explicit factory spelling is:
 

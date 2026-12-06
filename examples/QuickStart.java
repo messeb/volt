@@ -2,10 +2,10 @@ import net.messeb.volt.Auth;
 import net.messeb.volt.Env;
 import net.messeb.volt.Volt;
 
-record Greeting(String message) {
-}
-
 public class QuickStart {
+    record Greeting(String message) {
+    }
+
     public static void main(String[] args) {
         String expectedKey = Env.get("API_KEY");
         Volt.port(Env.get("PORT", 8080))
