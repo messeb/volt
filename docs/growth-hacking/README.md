@@ -12,6 +12,78 @@ agent generating code for Volt, or a maintainer choosing what to work on next.
 
 Most recent first. Each entry says what changed and what it taught.
 
+### 2026-12-06: content negotiation with `ctx.accepts` (growth loop, ninth run)
+
+Issue [#88](https://github.com/messeb/volt/issues/88). Ninth pass of the
+`growth-loop` skill, started by the scheduled job with the prompt "Do next
+feature"; phase 0 found no open PR and nothing unreleased (only the docs commit
+recording 1.9.0 since `v1.9.0`).
+
+- **Research (read 2026-12-06).** Search results only; no primary page was
+  fetched, so the claims rest on snippets unless marked:
+  - Express: `res.format()` negotiates on `Accept` by quality and accepts MIME
+    types or short names
+    ([Express 3 doc source](https://github.com/expressjs/expressjs.com/blob/683fbc458aa2d97b12a5760a406f38258a0fcce0/3x/en/api/res-format.jade));
+    `req.accepts()` is built on the `accepts` package, which returns types in
+    the client's preference order
+    ([`accepts` README copy](https://chromium.googlesource.com/devtools/devtools-frontend/+/6c8a2e57677ec62452d239705137ef0e4ab9de3e/node_modules/accepts/));
+    the current Express 5 page is *unverified*.
+  - Javalin: the docs list 7.2.4 on Java 17+ and Jetty 12+; its AI coding page
+    lists bundled CORS and route-overview plugins but no health check
+    ([docs](https://javalin.io/documentation), [AI page](https://javalin.io/ai));
+    a health plugin's absence stays *unverified*. Helidon SE 4 has a health
+    guide ([Helidon](https://helidon.io/docs/v4/se/guides/health.html)),
+    Quarkus has SmallRye Health, and Micronaut a health endpoint.
+  - Javalin validation: `queryParamAsClass(...).check(...).get()` throws
+    `ValidationException`
+    ([5.0 notes](https://javalin.io/news/javalin-5.0.0-stable.html)); whether
+    it maps to `400` by default in 6.x is *unverified*. Volt's `queryInt` and
+    `queryBool` already answer `400` for malformed values.
+  - Javalin server-sent events: `SseClient` with `keepAlive()` and
+    `terminated()`
+    ([6.1.1 Javadoc](https://javadoc.io/static/io.javalin/javalin/6.1.1/io/javalin/http/sse/SseClient.html)).
+  - Express `trust proxy`: `req.ip` from `X-Forwarded-For`, and the guide warns
+    that the last trusted proxy must overwrite the header or clients can spoof
+    it ([Express guide](https://expressjs.com/en/guide/behind-proxies.html)).
+  - Ktor server request timeouts: none found; its `HttpTimeout` is a client
+    plugin ([Ktor](https://ktor.io/docs/client-timeout.html)).
+- **ICE.** Content negotiation rescored 4 x 7 x 8 = **224** (an Express
+  built-in on both request and response side, and the strict header parser
+  from compression made it cheap); health check 162; server-sent events 125;
+  static-file compression 120; multipart uploads 108; trusted-proxy client
+  address (new, idea 26) 4 x 5 x 6 = 120 but **needs maintainer** (client IPs
+  are personal data, section 12, and spoofing is the default failure); typed
+  path parameters (new, idea 27) 3 x 6 x 9 = 162. Rate limiting still **needs
+  maintainer**. The docs ideas (3: 405, 4: 384) were skipped again because the
+  run asked for a feature. Content negotiation won because it makes the
+  Express-like claim more literal, it fixes a common bug (hand-written
+  `header("Accept").contains("json")` ignores `q=0` and forgets `Vary`), and it
+  fits one run. The health check was the runner-up: in Volt it is still one
+  route, and no Express built-in backs it.
+- **Shipped.** `ctx.accepts(types...)` returns the preferred offer exactly as
+  passed, or `null`; no `Accept` means the first offer. The RFC 9110 section
+  12.5.1 rules: `q` weights with `q=0` refusing, `type/*` and `*/*`, the most
+  specific matching range setting each offer's weight, and ties broken by
+  weight, specificity, position in `Accept`, then offer order (as Express's
+  `negotiator` does). Invalid members are skipped, ranges with media type
+  parameters match no plain offer, and parameters after `q` are accept
+  extensions. Offers must be concrete `type/subtype` tokens. `accepts` adds
+  `Vary: Accept` once; `NotAcceptable` is a `406` carrying `Vary: Accept`,
+  because error responses start with fresh headers. The qvalue and token
+  helpers moved from `Compression` to the new `ContentNegotiation` class, so
+  both parsers share them.
+- **What it taught.** `Vary` matters on both paths: the handler's headers are
+  dropped when it throws, so the `406` needs its own `Vary`, which is why it is
+  a class and not a documented `HttpException(406, ...)`. Quoted strings in
+  parameters can hold commas, so splitting `Accept` on `,` (as `varyCovers`
+  does for `Vary`) would be wrong here. The mutation check (Vary, `q=0`,
+  specificity, parameters, position, `null`) turned tests red each time.
+- **Version.** New public API, backward compatible: minor, 1.10.0.
+- **Next.** The docs track (ideas 3 and 4) is overdue for a ninth run.
+  Feature candidates: health check (162), typed path parameters (162),
+  server-sent events (125), static-file compression (120), multipart uploads
+  (108); rate limiting and trusted-proxy addresses wait for the maintainer.
+
 ### 2026-12-06: gzip response compression (growth loop, eighth run)
 
 Issue [#82](https://github.com/messeb/volt/issues/82). Eighth pass of the
@@ -825,6 +897,8 @@ with refused control and bidirectional characters from 1.8.0. Javalin compresses
 responses itself (`CompressionStrategy`), Express uses the `compression`
 middleware (1 KB threshold, skips `no-transform`), and Ktor, Jooby, and Helidon
 have it too; Volt has opt-in gzip `compression()` from 1.9.0.
+Express has `req.accepts` and `res.format` for `Accept` negotiation; Volt has
+`ctx.accepts(...)` and `NotAcceptable` from 1.10.0.
 Vert.x's `StaticHandler` CVE history (2019, 2023, 2026) shows
 file serving is where small frameworks get hurt, so Volt's traversal tests are a
 trust asset. Sources are in the 2026-12-06 Progress entry.
@@ -963,8 +1037,10 @@ judgement, not measurements.
 | 21 | Signed cookies or sessions | 5 | 5 | 4 | 100 | Express `cookie-parser` secrets, Jooby sessions; needs key handling and rotation, so a larger scope. |
 | 22 | Multipart form uploads | 6 | 6 | 3 | 108 | Javalin `UploadedFile`, Express via `multer`; a hostile-input parser with size, count, and temp-file limits, so a large surface. |
 | 23 | Download header (`res.attachment` equivalent) | 4 | 7 | 9 | 252 | Express `res.attachment` and `res.download`; hand-built `Content-Disposition` invites parameter injection and broken non-ASCII names. **Done** ([#77](https://github.com/messeb/volt/issues/77)) as `ctx.attachment(...)`. |
-| 24 | Content negotiation (`req.accepts`, `res.format`) | 3 | 6 | 7 | 126 | Express built-ins; most Volt services answer JSON only. |
+| 24 | Content negotiation (`req.accepts`, `res.format`) | 4 | 7 | 8 | 224 | Express built-ins; hand-written `Accept` checks ignore `q=0` and forget `Vary`. Rescored 2026-12-06 (ninth run). **Done** ([#88](https://github.com/messeb/volt/issues/88)) as `ctx.accepts(...)` and `NotAcceptable`. |
 | 25 | Compression for static files and class path resources | 4 | 6 | 5 | 120 | Second slice of #82: JS and CSS are the largest compressible bodies, but they stream, so it needs a streamed gzip path or cached `.gz` siblings. |
+| 26 | Client address behind a trusted proxy (`trust proxy`, `req.ip`) | 4 | 5 | 6 | 120 | Express `trust proxy`; spoofable unless the last proxy overwrites `X-Forwarded-For`, and client IPs are personal data (section 12). **Needs maintainer**, together with rate limiting (section 15, question 9). |
+| 27 | Typed path parameters (`pathInt`, `pathLong`, `queryLong`) answering `400` | 3 | 6 | 9 | 162 | Javalin `pathParamAsClass`; Volt has `queryInt` and `queryBool` only. |
 
 **Not recommended:** paid stars, purchased reviews, astroturfed Reddit or Hacker
 News posts, and "trending" manipulation. These are deceptive, and they undermine

@@ -39,6 +39,9 @@ Volt.create()
 - **Downloads** — `ctx.attachment(filename)` sets `Content-Disposition` with
   safe quoting, UTF-8 names, and directories, control characters, and
   bidirectional overrides refused.
+- **Content negotiation** — `ctx.accepts(...)` picks JSON or HTML from the
+  `Accept` header like Express's `req.accepts`, adds `Vary: Accept`, and
+  `NotAcceptable` answers `406`.
 - **ETags** — weak `ETag`s on dynamic `GET` responses and `304 Not Modified`
   for a matching `If-None-Match`, opt-in with one call.
 - **Compression** — gzip for text, JSON, XML, JavaScript, and SVG bodies when
@@ -455,6 +458,42 @@ names, `.`, `..`, and names over 255 UTF-8 bytes throw
 `IllegalArgumentException`, so a hostile stored name fails the request with
 `500` instead of reaching the header. Like other headers, the header is dropped
 when the handler throws.
+
+## Content negotiation
+
+```java
+Volt.port(8080)
+    .get("/orders/{id}", ctx -> {
+        Order order = orders.find(ctx.path("id"));
+        String type = ctx.accepts("application/json", "text/html");
+        if (type == null) {
+            throw new NotAcceptable();
+        }
+        if (type.equals("text/html")) {
+            ctx.html(render(order));
+        } else {
+            ctx.json(order);
+        }
+    })
+    .start();
+```
+
+`ctx.accepts(types...)` returns the type the client prefers, exactly as you
+passed it, or `null` when the client accepts none of them, like Express's
+`req.accepts()`. A request without `Accept` gets the first type. The header is
+read as RFC 9110 describes: `q` weights (`q=0` refuses), `type/*` and `*/*`
+ranges, and the most specific matching range decides an offer's weight, so
+`text/*, text/html;q=0` refuses HTML. Ties go to the higher-weighted range, the
+more specific one, the earlier one in `Accept`, then the order of your
+arguments. Invalid list members are skipped, and a range with parameters such
+as `text/html;level=1` matches no offer. Offers must be concrete
+`type/subtype` names without wildcards or parameters; anything else throws
+`IllegalArgumentException`.
+
+The response now depends on `Accept`, so `accepts` adds `Vary: Accept` and a
+shared cache keeps the variants apart. An error response starts with fresh
+headers; `NotAcceptable` is a `406` that carries `Vary: Accept` again and does
+not echo the request's `Accept` value.
 
 ## ETags and 304 Not Modified
 

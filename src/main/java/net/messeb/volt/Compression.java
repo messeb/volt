@@ -38,7 +38,7 @@ final class Compression {
                 if (index >= length) {
                     break;
                 }
-                int nameEnd = tokenEnd(field, index);
+                int nameEnd = ContentNegotiation.tokenEnd(field, index);
                 if (nameEnd == index) {
                     return false;
                 }
@@ -58,7 +58,7 @@ final class Compression {
                             || field.charAt(valueEnd) == '.')) {
                         valueEnd++;
                     }
-                    weight = qvalue(field.substring(valueStart, valueEnd));
+                    weight = ContentNegotiation.qvalue(field.substring(valueStart, valueEnd));
                     if (weight < 0) {
                         return false;
                     }
@@ -117,18 +117,7 @@ final class Compression {
 
     /** Whether the {@code Vary} field values already cover {@code Accept-Encoding} (or are {@code *}). */
     static boolean varyCovers(List<String> fieldValues) {
-        if (fieldValues == null) {
-            return false;
-        }
-        for (String field : fieldValues) {
-            for (String member : field.split(",")) {
-                String name = member.strip();
-                if (name.equals("*") || name.equalsIgnoreCase("Accept-Encoding")) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        return ContentNegotiation.varyCovers(fieldValues, "Accept-Encoding");
     }
 
     static byte[] gzip(byte[] body) {
@@ -139,48 +128,6 @@ final class Compression {
             throw new UncheckedIOException(exception);
         }
         return output.toByteArray();
-    }
-
-    /** The weight of an RFC 9110 qvalue in thousandths, or {@code -1} if it is malformed. */
-    private static int qvalue(String value) {
-        if (value.isEmpty() || value.length() > 5) {
-            return -1;
-        }
-        char first = value.charAt(0);
-        if (first != '0' && first != '1') {
-            return -1;
-        }
-        if (value.length() == 1) {
-            return first == '1' ? 1000 : 0;
-        }
-        if (value.charAt(1) != '.') {
-            return -1;
-        }
-        int weight = first == '1' ? 1000 : 0;
-        int scale = 100;
-        for (int index = 2; index < value.length(); index++) {
-            char digit = value.charAt(index);
-            if (digit < '0' || digit > '9' || first == '1' && digit != '0') {
-                return -1;
-            }
-            weight += (digit - '0') * scale;
-            scale /= 10;
-        }
-        return weight;
-    }
-
-    private static int tokenEnd(String value, int start) {
-        int index = start;
-        while (index < value.length()) {
-            char character = value.charAt(index);
-            boolean tchar = character <= 0x7f && (Character.isLetterOrDigit(character)
-                    || "!#$%&'*+-.^_`|~".indexOf(character) >= 0);
-            if (!tchar) {
-                break;
-            }
-            index++;
-        }
-        return index;
     }
 
     private static int skipListSeparators(String value, int index) {
