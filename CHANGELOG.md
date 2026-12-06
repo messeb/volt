@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-06
+
 ### Added
 
 - `Volt.securityHeaders()` and `securityHeaders(SecurityHeaders)` add browser
@@ -100,7 +102,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The branded public entry point is `Volt`, with `create()`, `create(int)`, and
   `port(int)` factories.
 
-[Unreleased]: https://github.com/messeb/volt/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/messeb/volt/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/messeb/volt/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/messeb/volt/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/messeb/volt/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/messeb/volt/compare/v1.1.0...v1.2.0
