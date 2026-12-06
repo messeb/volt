@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-06
+
 ### Added
 
 - `ctx.accepts(types...)` picks the response media type from the `Accept`
@@ -159,7 +161,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The branded public entry point is `Volt`, with `create()`, `create(int)`, and
   `port(int)` factories.
 
-[Unreleased]: https://github.com/messeb/volt/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/messeb/volt/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/messeb/volt/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/messeb/volt/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/messeb/volt/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/messeb/volt/compare/v1.6.0...v1.7.0
