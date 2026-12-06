@@ -41,6 +41,8 @@ public final class Context {
     private Path responseFile;
     private boolean responseSelected;
     private boolean committed;
+    private String requestIdHeader;
+    private String requestId;
 
     Context(HttpExchange exchange, long maxBodySize, JsonCodec jsonCodec) {
         this.exchange = Objects.requireNonNull(exchange, "exchange");
@@ -313,6 +315,20 @@ public final class Context {
         return responseSelected;
     }
 
+    /**
+     * The ID of this request, or {@code null} when {@link Volt#requestIds()} is not
+     * enabled. It is the caller's own ID when that was safe to accept, otherwise a
+     * random UUID, and it is sent back in the response in the same header.
+     */
+    public String requestId() {
+        return requestId;
+    }
+
+    void requestId(String headerName, String id) {
+        requestIdHeader = Objects.requireNonNull(headerName, "headerName");
+        requestId = Objects.requireNonNull(id, "id");
+    }
+
     void pathParameters(Map<String, String> values) {
         pathParameters = Map.copyOf(values);
     }
@@ -359,6 +375,7 @@ public final class Context {
         try {
             Headers target = exchange.getResponseHeaders();
             target.putAll(responseHeaders);
+            applyRequestId(target);
             if (status == 204 || status == 304) {
                 target.remove("Content-Length");
             } else {
@@ -383,6 +400,7 @@ public final class Context {
             long length = channel.size();
             Headers target = exchange.getResponseHeaders();
             target.putAll(responseHeaders);
+            applyRequestId(target);
             target.set("Content-Length", Long.toString(length));
             committed = true;
             exchange.sendResponseHeaders(status, head || length == 0 ? -1 : length);
@@ -402,6 +420,12 @@ public final class Context {
             }
         } finally {
             exchange.close();
+        }
+    }
+
+    private void applyRequestId(Headers target) {
+        if (requestId != null) {
+            target.set(requestIdHeader, requestId);
         }
     }
 
@@ -543,7 +567,7 @@ public final class Context {
         }
     }
 
-    private static void validateHeaderName(String name) {
+    static void validateHeaderName(String name) {
         requireName(name, "header name");
         for (int index = 0; index < name.length(); index++) {
             char character = name.charAt(index);

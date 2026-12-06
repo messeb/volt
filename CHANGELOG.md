@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `Volt.requestIds()` and `Volt.requestIds(headerName)` give every request an
+  ID: a single safe incoming `X-Request-Id` (1 to 128 characters from
+  `A-Z a-z 0-9 - _ . : + / = @`) is kept, anything else is replaced by a random
+  UUID. `Context.requestId()` exposes it, every response (errors included)
+  sends it back in the same header, and the `requestLog()` line ends with
+  `id=...`.
+
 ## [1.2.0] - 2026-12-06
 
 ### Added
