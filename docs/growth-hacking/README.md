@@ -67,6 +67,24 @@ recording 1.7.0 since `v1.7.0`).
   real name in `filename*` avoids both questions. The mutation check (control
   characters, quote replacement, basename, bidi) turned each relevant test red.
 - **Version.** New public API, backward compatible: minor, 1.8.0.
+- **Released.** [v1.8.0](https://github.com/messeb/volt/releases/tag/v1.8.0)
+  on 2026-12-06 by the scheduled run, with no human step: feature PR
+  [#78](https://github.com/messeb/volt/pull/78) squash-merged, Prepare Release
+  and Release started with `repository_dispatch`, back-merge
+  [#79](https://github.com/messeb/volt/pull/79) (versions only) merged with a
+  merge commit, and `v1.8.0` is reachable from `main`. Verified as a stranger:
+  the jar (125,540 bytes) and `.sha256` downloaded without credentials,
+  `sha256sum -c` passed, and a source-launcher program run against the release
+  jar over a real socket got `200` with `attachment; filename="Bericht
+  M_rz.csv"; filename*=UTF-8''Bericht%20M%C3%A4rz.csv` for the name
+  `../x/Bericht März.csv`, and `500` with the generic error body and no
+  `Content-Disposition` for `invoice\u202Etxt.exe`.
+- **Release friction.** None: every job on PR #78, on the `release/1.8.0`
+  push, and on back-merge PR #79 passed on the first run.
+- **Metric baseline (read 2026-12-06).** Jar `download_count`: v1.8.0 0 (read
+  right after the agent's own download; the counter lags), v1.7.0 2 (0 at the
+  last reading), v1.6.0 2. The rises still match the agents' own verification
+  downloads; no sign of external use yet.
 - **Next.** Compression (245) is now the top feature candidate; the docs track
   (ideas 3 and 4) is overdue for a seventh run. Server-sent events (125, needs a
   streamed response API), multipart uploads (108), and content negotiation
@@ -663,13 +681,13 @@ Issue [#27](https://github.com/messeb/volt/issues/27), pull request
 
 Facts taken from the repository (`README.md`, `CHANGELOG.md`):
 
-- Version 1.7.0, released 2026-12-06 (1.0.0 was 2026-08-14).
+- Version 1.8.0, released 2026-12-06 (1.0.0 was 2026-08-14).
 - Fluent routing, route-option auth (API key and bearer), CORS, middleware, a
   dependency-free JSON codec, `VoltTest`, request logging (1.1.0), static
   file serving (1.2.0), request IDs (1.3.0), static resources from the
   class path (1.4.0), security headers on every response (1.5.0), cookies
-  with secure defaults (1.6.0), and opt-in ETags with `304` for dynamic
-  responses (1.7.0).
+  with secure defaults (1.6.0), opt-in ETags with `304` for dynamic
+  responses (1.7.0), and safe `Content-Disposition` downloads (1.8.0).
 - The README states what is not there yet: built-in rate limiting, metrics,
   and TLS configuration. Request logging was on that list until issue #34. The startup, heap, throughput, and
   jar-size figures are "targets, not verified guarantees", and the current core
