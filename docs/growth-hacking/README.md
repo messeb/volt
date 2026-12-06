@@ -1,0 +1,284 @@
+# Volt growth strategy
+
+Status: draft, researched 2026-12-06. Owner: maintainer. Scope: how Volt can
+grow as a small Java HTTP framework for developers and AI coding agents, with
+notes on Domain-Driven Design use.
+
+Read this first if you are a developer deciding whether to use Volt, an AI
+agent generating code for Volt, or a maintainer choosing what to work on next.
+
+## 1. Summary
+
+- Volt's real niche is narrower than "the leading Express-like framework in
+  Java". Javalin already holds the "simple Java web framework" slot.
+- Volt wins on four checkable claims: a JDK-only core with no runtime
+  dependencies, auth as a route option, socket-free tests (`VoltTest`), and
+  virtual threads on JDK 21.
+- The biggest growth blocker is installation, not features. Users must
+  configure a GitHub Packages token before the dependency resolves.
+- Agents are a real audience, but the value of agent-readable docs is a
+  hypothesis to test, not a proven channel.
+- DDD is a documentation and example track for now. The code has no DDD
+  primitives, and the docs must not claim otherwise.
+- The timeline runs in four phases over 90 days, then a 6-to-12-month
+  horizon. Each phase ends with something to learn, not only something to ship.
+
+## 2. Where Volt stands today
+
+Facts taken from the repository (`README.md`, `CHANGELOG.md`):
+
+- Version 1.0.0, released 2026-08-14.
+- Fluent routing, route-option auth (API key and bearer), CORS, middleware, a
+  dependency-free JSON codec, and `VoltTest`.
+- The README states what is not there yet: built-in rate limiting, request
+  logging, metrics, and TLS configuration. The startup, heap, throughput, and
+  jar-size figures are "targets, not verified guarantees", and the current core
+  jar is above the size target.
+- Installation requires GitHub Packages credentials, not Maven Central.
+
+Growth implications:
+
+- Do not claim speed or security numbers the repo does not back up. Use
+  "secure defaults for the features it has, with stated limits".
+- The README repeats the request-limit caveat in several places. Consolidate
+  it into one "Limits" section. That helps humans and makes the docs easier
+  for agents to extract.
+- Nothing in the code is DDD-specific. `HttpException` mapping and `Context`
+  are useful in a DDD application layer, but no example shows aggregates,
+  domain errors, or layering.
+
+## 3. Competitors
+
+Adoption figures come from third-party trackers unless marked. Figures marked
+*unverified* could not be checked against a primary source. Dates are the date
+the source was read.
+
+| Framework | Stated positioning | Adoption signal | Gap Volt can use |
+| --- | --- | --- | --- |
+| **Javalin** | "A simple web framework for Java and Kotlin", a thin layer over Jetty ([javalin.io](https://javalin.io/), read 2026-12-06) | About 8.3k GitHub stars, Star History page dated 2026-08-05 ([star-history](https://www.star-history.com/javalin/javalin)). Monthly download claim of 2M+ in the 7.0 announcement is *unverified*. | The closest competitor and the usual recommendation for small services. Jetty is a runtime dependency. Auth and testing are plugin or manual work. |
+| **Jooby** | "A modular, high-performance web framework for Java and Kotlin"; ships an MCP module and an OpenTelemetry module ([jooby.io](https://jooby.io), read 2026-12-06) | Site shows 4.6.0 undated; a mirror lists 4.5.2 dated 2026-06-03 ([SourceForge mirror](https://sourceforge.net/projects/jooby.mirror/files/v4.5.2/)). Stars *unverified*. | Already markets "AI readiness" through its MCP module. Volt should not out-claim that; it must win on docs and agent-written code. Its breadth is also its complexity cost. |
+| **Spark** | "A micro framework for creating web applications in Kotlin and Java 8" ([sparkjava.com](https://sparkjava.com/), read 2026-12-06) | No version or date on the site. Maintenance described as minimal since 2020 by a secondary source; *unverified*. | A migration pool. Volt offers a similar fluent API on JDK 21 virtual threads, with auth built in. |
+| **Helidon** | "A cloud-native … Java framework … powered by Java virtual threads"; "Crafted for Microservices and AI" ([helidon.io](https://helidon.io/), read 2026-12-06) | Latest 27.0.0, no date shown. Stars *unverified*. | Same virtual-thread story, aimed at larger microservices. Volt's "handful of endpoints" niche is smaller and easier to explain. |
+| **Spring Boot / Spring MVC** | Spring Boot 4.0 notes describe virtual-thread support ([release notes](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Release-Notes)). | Leads adoption. A Vaadin article cites about 14.7% of developers in the 2025 Stack Overflow survey ([vaadin.com](https://vaadin.com/blog/most-popular-java-frameworks-2026)), a secondary source. | Annotations, dependency injection, and starter-tree size. Volt's "one file, no DI, no annotations" is the sharpest contrast. Do not compete on ecosystem. |
+| **Quarkus** | Quarkus 4.0 announced 2026-11-25 on Java 21+, networking on Vert.x 5 ([quarkus.io](https://quarkus.io/blog/quarkus-4-0-released/)). | About 15.6k stars per [Libhunt](https://www.libhunt.com/compare-quarkus-vs-micronaut-core), date unclear; *unverified*. | Build-time processing and native-image focus. Not an Express-like API. |
+| **Micronaut** | No 2026 release found. | About 6.4k stars per Libhunt; *unverified*. | Compile-time dependency injection and framework weight. Same contrast as Spring. |
+| **Vert.x** | Reactive toolkit; underlies Quarkus 4. | About 14.6k stars per [InfoWorld](https://www.infoworld.com/article/4066620/the-best-java-microframeworks-to-learn-now.html), article about 416 days old; *stale*. | Asynchronous style. Volt's blocking-on-virtual-threads model is the explicit alternative. |
+| **Ktor** | Kotlin-first asynchronous framework; 3.6.0 dated 2026-09-18 ([JetBrains](https://blog.jetbrains.com/ktor/2026/09/18/ktor-3-6-0-is-now-available/)). | Stars *unverified*. | Kotlin. Useful as an API-philosophy reference only. |
+
+**Reading of the market.** "Leading Express-like framework in Java" is a crowded
+claim, and Volt will not win it on size or stars. The winnable position is the
+combination no reviewed competitor offers: zero runtime dependencies, auth and
+testing in the box, JDK 21 virtual threads, and documentation an AI agent can
+write correct code from. Jooby's MCP module is the main overlap to watch.
+
+## 4. Where Volt can win
+
+1. **Zero-dependency core.** Javalin, Jooby, and Helidon ship a server stack.
+   Volt's JDK-only core is concrete and checkable.
+2. **Auth as a route option.** One line in the route definition, with keys kept
+   out of error messages.
+3. **Tests without sockets.** `VoltTest` drives handlers in memory. Show it in
+   the first ten minutes of the quickstart.
+4. **Agent-readable surface.** Few Java frameworks publish an `llms.txt` or a
+   single skill-style file with snippets that CI verifies. Consumption is
+   unproven: one 2026 study found most `llms.txt` files receive no requests
+   ([Ahrefs](https://www.ahrefs.com/blog/llmstxt-study/)). The bet is on coding
+   agents that read docs directly, not on search. Test it (see Phase 30-60).
+5. **Time to first request.** Measure the time from zero to a 200 response on a
+   clean machine using only the README. No figure exists yet.
+6. **DDD-friendly, later.** The fit is real: thin handlers, domain exceptions
+   mapped to HTTP errors. It needs a reference example first.
+
+## 5. Positioning
+
+> For developers and coding agents who need a small JSON or HTTP service that
+> works on day one, Volt is a zero-dependency Java 21 framework with an
+> Express-like API, built-in auth, and socket-free tests. Unlike Spring Boot,
+> Quarkus, or Javalin, it adds no runtime dependencies, no annotations, and no
+> dependency injection. Its documentation lets a human or an agent reach a
+> correct, tested endpoint from one file.
+
+## 6. Target segments, in priority order
+
+1. **Developers** building a few endpoints, internal tools, or embedded APIs.
+   Job: get one correct, authenticated endpoint running in minutes without
+   learning a framework.
+2. **AI coding agents as a user persona.** Job: generate a correct Volt service
+   from a prompt with few retries. Success is measured by the output compiling
+   and passing tests, not by opinion.
+3. **DDD teams** building small bounded-context services. Job: keep domain code
+   free of HTTP while mapping domain errors cleanly. This is a content track,
+   not a feature track, for now.
+
+## 7. Growth loop
+
+A library has almost no natural viral loop, because nobody shares a dependency
+the way they share a product. The realistic loop is:
+
+> Developer or agent finds a documented example → writes a Volt service → the
+> service is kept and maintained (retention) → the maintainer's examples and
+> talks bring in the next wave.
+
+The compounding asset is the **verified example and skill corpus**. Every
+example that compiles in CI makes the next agent-generated service more likely
+to be correct, which makes the next adoption cheaper. This is a hypothesis; the
+Phase 30-60 probe tests it.
+
+## 8. Channels and cheap probes
+
+| Channel | Cheap probe | Stop rule |
+| --- | --- | --- |
+| Install path (Maven Central or one copy-paste command) | Time install-to-first-200 in a clean container, before and after. | If time to 200 does not drop, the install step is not the bottleneck. |
+| `llms.txt` and one `SKILL.md` with CI-verified snippets | Run five fixed prompts (for example, "a bearer-protected endpoint returning 201") with and without the skill. Measure compile and test pass rate. | If the pass rate does not improve, keep the docs and drop the skill. |
+| Java community posts | One post with a real 40-line service and a clear limits section. | Track quickstart referrals; repeat only if the quickstart converts. |
+| Honest comparison page (Volt vs Javalin vs Spark) | Reproducible code for the same three endpoints in each framework. Show where Javalin wins. | Use Volt's own traffic to judge whether readers return. |
+| DDD reference example | One bounded-context example with domain errors mapped to `HttpException`. | Get feedback from two DDD practitioners before promoting it. |
+| Teaching ("HTTP without the framework") | One tutorial for students. | Only after the quickstart is stable. |
+
+## 9. Activation
+
+- **Metric:** time from opening the README to a first passing, authenticated
+  endpoint in a clean environment. Script it and run it on every release.
+- **Fixes, in order:** publish to Maven Central (or give one copy-paste command
+  for GitHub Packages); make the quickstart a CI-tested file; merge the
+  repeated caveats into one "Limits" section.
+- **Retention signals:** a second release upgraded in a dependent project;
+  issues or discussions from people other than the maintainer; a project still
+  on Volt 90 days after its first commit. Most of these need opt-in telemetry,
+  which is a legal decision (see section 11).
+
+## 10. Metrics
+
+- **North star:** weekly active Volt projects, meaning projects that resolved
+  Volt and built successfully in the last seven days. Proxies: Maven Central
+  download statistics once the artifact is there (*assumption*: the platform
+  publishes them; check), and opt-in version-check pings only if the maintainer
+  chooses to add them.
+- **Supporting metrics:**
+  1. Clean-room time to first authenticated 200, per release.
+  2. Pass rate on the five-prompt agent benchmark, with and without the skill.
+  3. Quickstart-to-second-page ratio, from cookieless aggregate docs analytics.
+  4. Unique contributors and issue reporters per month.
+  5. Security reports closed within the target in `SECURITY.md`.
+
+Do not set star or download targets until a baseline exists.
+
+## 11. Growth ideas, ranked
+
+ICE score = Impact × Confidence × Ease, each 1-10. Scores are the author's
+judgement, not measurements.
+
+| Rank | Idea | Impact | Confidence | Ease | ICE | Why |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | CI-tested quickstart that runs in a clean container | 7 | 8 | 9 | 504 | Removes the largest unverified claim in the funnel. |
+| 2 | Publish to Maven Central; drop the GitHub token step | 9 | 8 | 6 | 432 | Largest install-friction fix; costs release plumbing. |
+| 3 | Consolidate the README into one "Limits" section; verified claims only | 5 | 9 | 9 | 405 | Cheap trust gain; also helps agents extract facts. |
+| 4 | `llms.txt` and one `SKILL.md` with verified snippets | 8 | 6 | 8 | 384 | Targets the agent persona directly; weak consumption data, so probe it. |
+| 5 | Honest comparison page with reproducible code | 6 | 6 | 7 | 252 | Gives a reason to choose Volt on stated facts. |
+| 6 | DDD reference example (domain errors to `HttpException`) | 6 | 6 | 6 | 216 | Gives the DDD segment a concrete artifact. |
+| 7 | Agent benchmark: five prompts, with and without the skill | 7 | 5 | 6 | 210 | Makes the AI claim measurable. Publish negative results too. |
+| 8 | Java community post with a real service | 6 | 4 | 8 | 192 | Needs a real case study first; do not launch on an empty example. |
+| 9 | Jackson-backed `JsonCodec` adapter as a contributor entry point | 4 | 7 | 6 | 168 | Lets contributors add value without touching the core. |
+| 10 | Clean-room startup and footprint benchmark | 5 | 4 | 6 | 120 | Only useful once the size target is met or the claim is dropped. |
+
+**Not recommended:** paid stars, purchased reviews, astroturfed Reddit or Hacker
+News posts, and "trending" manipulation. These are deceptive, and they undermine
+the trust that is the project's main asset.
+
+## 12. Legal and ethical constraints (DE and EU)
+
+*Assumption:* this section was drafted from general knowledge and the plugin's
+growth-legal skill. Statute text and regulator guidance were not checked for
+this draft. Confirm before acting.
+
+- **No fake stars, reviews, or testimonials.** Presenting manufactured social
+  proof as genuine is a misleading commercial practice under German unfair
+  competition law (UWG). Purchased stars also breach GitHub's terms.
+- **Consent before non-essential tracking.** Analytics on a docs site needs
+  consent under the German TDDDG (§25) or equivalent. Prefer cookieless,
+  aggregate analytics with no personal data. Any opt-in telemetry for the north
+  star is also a consent question.
+- **Email and newsletters.** Double opt-in with recorded consent. No purchased
+  lists (UWG §7).
+- **Operator identification.** A project website needs the usual imprint. Paid
+  or sponsored posts must be labelled.
+- **Dark patterns.** No fake urgency, no pre-ticked boxes, no hidden costs.
+  Donation and sponsorship asks must be plain.
+- **Comparisons.** Factual, sourced, dated, and not disparaging. The comparison
+  page must show where competitors win.
+
+## 13. Timeline
+
+**Days 0-30: measure and remove friction.**
+- Script the clean-room run that times install to first authenticated 200.
+- Make the quickstart a CI-tested file.
+- Consolidate the README caveats into one "Limits" section.
+- Decide on Maven Central publication.
+- Learn: how long install and first request really take, and whether a
+  stranger can complete the quickstart.
+
+**Days 30-60: one structural fix and the agent probe.**
+- Publish to Maven Central, if approved.
+- Add `llms.txt` and one `SKILL.md`.
+- Run the five-prompt agent benchmark with and without the skill. Publish the
+  results, including negative ones.
+- Learn: whether the skill improves compile and test pass rates for
+  agent-written code. If it does not, keep the docs and stop investing in the
+  agent persona beyond that.
+
+**Days 60-90: constraint work and first external test.**
+- Build one DDD reference example.
+- Publish the honest comparison page.
+- Make one Java community post, only when a real example service exists.
+- Learn: whether the quickstart converts external visitors, and which segment
+  actually reads the docs. Decide whether opt-in telemetry is worth its legal
+  cost.
+
+**Months 6-12 (horizon, not commitments):**
+- A second real-world case study.
+- A Jackson `JsonCodec` adapter as a contributor entry point.
+- A footprint benchmark, only if the size target is met or the claim is dropped.
+- Target outcome (*estimate*): a measurable rise in weekly active projects from
+  a clean-room baseline. No star or download target before then.
+
+## 14. Keep these working
+
+- The zero-dependency core and the "not for edge workloads" statement.
+- The fluent API and the `Volt.port(...)` one-liner.
+- `VoltTest` and socket-free testing.
+- Auth as a route option, with keys kept out of error messages.
+- The honest "Current scope" section in the main README.
+
+## 15. Open questions for the maintainer
+
+1. **Telemetry.** Is any opt-in usage signal acceptable, and with what consent
+   flow? Without it, the north star is a proxy only.
+2. **Maven Central.** Is publishing there in scope, and who owns signing and
+   release?
+3. **Primary audience.** Internal tools and teaching, or external product
+   adoption? The answer changes the channel plan.
+4. **DDD.** Should Volt carry DDD primitives, or only document a layering
+   pattern? Primitives widen the scope beyond the stated aims.
+5. **Security wording.** "Secure by default" overstates the current README's
+   own limits. Which wording is acceptable?
+6. **Benchmarks.** Will you publish benchmarks before the footprint targets are
+   met, including unflattering results?
+7. **Agent skill ownership.** Who maintains `SKILL.md` and `llms.txt` as the API
+   changes?
+8. **Docs hosting.** Where do the docs live? Agent-fetch measurement needs
+   access logs from the host.
+
+## 16. Sources
+
+- [javalin.io](https://javalin.io/) and [Javalin 7 announcement](https://javalin.io/news/javalin-7.0.0-stable.html)
+- [Star History: Javalin](https://www.star-history.com/javalin/javalin)
+- [jooby.io](https://jooby.io) and [Jooby 4.5.2 mirror](https://sourceforge.net/projects/jooby.mirror/files/v4.5.2/)
+- [sparkjava.com](https://sparkjava.com/)
+- [helidon.io](https://helidon.io/)
+- [Spring Boot 4.0 release notes](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Release-Notes)
+- [Vaadin: most popular Java frameworks 2026](https://vaadin.com/blog/most-popular-java-frameworks-2026)
+- [Quarkus 4.0 release](https://quarkus.io/blog/quarkus-4-0-released/)
+- [Libhunt: Quarkus vs Micronaut](https://www.libhunt.com/compare-quarkus-vs-micronaut-core)
+- [InfoWorld: Java microframeworks](https://www.infoworld.com/article/4066620/the-best-java-microframeworks-to-learn-now.html)
+- [Ktor 3.6.0](https://blog.jetbrains.com/ktor/2026/09/18/ktor-3-6-0-is-now-available/)
+- [Ahrefs: llms.txt study](https://www.ahrefs.com/blog/llmstxt-study/)
