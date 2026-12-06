@@ -16,6 +16,7 @@ import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -60,6 +61,7 @@ public final class Volt implements AutoCloseable {
     private volatile JsonCodec jsonCodec = JsonCodec.defaultCodec();
     private volatile boolean installShutdownHook = true;
     private volatile Consumer<? super RequestLog> requestLogSink;
+    private volatile List<Map.Entry<String, String>> securityHeaders = List.of();
     private volatile String requestIdHeader;
     private volatile State state = State.NEW;
     private volatile HttpServer transport;
@@ -169,6 +171,33 @@ public final class Volt implements AutoCloseable {
         synchronized (lifecycleLock) {
             requireNew("request IDs");
             requestIdHeader = headerName;
+        }
+        return this;
+    }
+
+    /**
+     * Adds {@link SecurityHeaders#defaults()} to every response. See
+     * {@link #securityHeaders(SecurityHeaders)}.
+     */
+    public Volt securityHeaders() {
+        return securityHeaders(SecurityHeaders.defaults());
+    }
+
+    /**
+     * Adds the headers of {@code policy} to every response, including {@code 404},
+     * {@code 405}, {@code 431}, mapped errors, {@code 500}, static files, and
+     * {@code 304}. A response that already sets one of the headers, from a handler,
+     * middleware, or exception mapper, keeps its own value. A later call replaces
+     * the policy.
+     */
+    public Volt securityHeaders(SecurityHeaders policy) {
+        Objects.requireNonNull(policy, "policy");
+        List<Map.Entry<String, String>> headers = policy.headers().entrySet().stream()
+                .map(entry -> Map.entry(entry.getKey(), entry.getValue()))
+                .toList();
+        synchronized (lifecycleLock) {
+            requireNew("security headers");
+            securityHeaders = headers;
         }
         return this;
     }
@@ -571,6 +600,7 @@ public final class Volt implements AutoCloseable {
         long startedNanos = System.nanoTime();
         try {
             Context context = new Context(exchange, maxBodySize, jsonCodec);
+            context.securityHeaders(securityHeaders);
             String idHeader = requestIdHeader;
             if (idHeader != null) {
                 context.requestId(idHeader, RequestIds.resolve(exchange.getRequestHeaders().get(idHeader)));

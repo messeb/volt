@@ -37,6 +37,9 @@ Volt.create()
   or client addresses in it.
 - **Request IDs** — read a safe `X-Request-Id` or generate one, return it on
   every response, and end each request log line with it.
+- **Security headers** — `nosniff`, `X-Frame-Options`, `Referrer-Policy`,
+  and cross-origin isolation headers on every response, errors included, with
+  opt-in CSP and HSTS.
 - **Static files** — serve a directory like `express.static`, or resources
   packed in your jar, with traversal, dotfile, and symlink escapes refused.
 - **Virtual threads** — a blocking programming model on JDK 21 virtual
@@ -294,8 +297,9 @@ possible; `allowAll().allowCredentials()` reflects the requesting origin rather
 than emitting the invalid `*` plus credentials combination.
 
 Error handling resets the selected response and its headers before mapping the
-failure. Required request IDs or security headers should therefore be restored
-by an exception mapper or matching `after` middleware. Configured CORS headers
+failure. Headers from `requestIds()` and `securityHeaders()` are added again to
+the error response; other required headers should be restored by an exception
+mapper or matching `after` middleware. Configured CORS headers
 are reapplied separately to error responses.
 
 ## Static files
@@ -400,6 +404,45 @@ sent back in the same header on every response, including `404`, `431`,
 authentication failures, and mapped errors, and ends the `requestLog()` line:
 `GET /orders/7 200 3 ms id=4f0c...`. Use `requestIds("X-Correlation-Id")` for
 another header name. Custom `requestLog(sink)` entries do not carry the ID yet.
+
+## Security headers
+
+```java
+Volt.port(8080)
+    .securityHeaders()
+    .get("/health", ctx -> ctx.json(Map.of("status", "ok")))
+    .start();
+```
+
+`securityHeaders()` adds these headers to every response, like `helmet()` in
+Express:
+
+| Header | Value |
+| --- | --- |
+| `X-Content-Type-Options` | `nosniff` |
+| `X-Frame-Options` | `DENY` |
+| `Referrer-Policy` | `no-referrer` |
+| `Cross-Origin-Opener-Policy` | `same-origin` |
+| `Cross-Origin-Resource-Policy` | `same-origin` |
+
+They are also sent on `404`, `405`, `431`, authentication failures, mapped
+errors, `500`, static files, and `304`, which a header set in middleware does
+not survive. A response that sets one of these headers itself keeps its value,
+so one route can relax a header. `Content-Security-Policy` and
+`Strict-Transport-Security` are opt-in, because a policy depends on the pages
+you serve and HSTS only belongs behind TLS:
+
+```java
+Volt.port(8080).securityHeaders(SecurityHeaders.defaults()
+    .contentSecurityPolicy("default-src 'self'")
+    .strictTransportSecurity(Duration.ofDays(365), true)
+    .without("Cross-Origin-Resource-Policy")
+    .header("Permissions-Policy", "camera=()"));
+```
+
+Header names must be HTTP tokens and values must not contain line breaks or
+other control characters; `Content-Length`, `Transfer-Encoding`, and
+`Connection` are refused.
 
 ## Tests
 

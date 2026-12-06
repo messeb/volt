@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `Volt.securityHeaders()` and `securityHeaders(SecurityHeaders)` add browser
+  security headers to every response, including routing errors, `431`, mapped
+  errors, `500`, static files, and `304`. The defaults are
+  `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin`, and
+  `Cross-Origin-Resource-Policy: same-origin`. `SecurityHeaders` adds
+  `contentSecurityPolicy`, `strictTransportSecurity`, `header`, and `without`.
+  A response that sets one of the headers itself keeps its value.
+
 ## [1.4.0] - 2026-12-06
 
 ### Added
