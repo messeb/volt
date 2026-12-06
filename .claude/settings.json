@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(mvn --batch-mode:*)",
+      "Bash(mvn -q -B:*)",
+      "Bash(scripts/quickstart-check.sh)",
+      "Bash(gh api repos/messeb/volt/issues:*)",
+      "Bash(gh api repos/messeb/volt/pulls:*)",
+      "Bash(gh api repos/messeb/volt/dispatches:*)",
+      "Bash(gh api -X POST repos/messeb/volt/issues/:*)",
+      "Bash(gh api -X PATCH repos/messeb/volt/pulls/:*)",
+      "Bash(gh api -X PUT repos/messeb/volt/pulls/:*)",
+      "Bash(git push -u origin feat/:*)",
+      "Bash(git push -u origin fix/:*)",
+      "Bash(git push origin feat/:*)",
+      "Bash(git push origin fix/:*)",
+      "WebSearch",
+      "WebFetch"
+    ]
+  }
+}
