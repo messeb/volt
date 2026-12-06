@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-06
+
 ### Added
 
 - `Volt.requestLog()` logs one line per request (`GET /users/42 200 3 ms`)
@@ -55,7 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The branded public entry point is `Volt`, with `create()`, `create(int)`, and
   `port(int)` factories.
 
-[Unreleased]: https://github.com/messeb/volt/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/messeb/volt/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/messeb/volt/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/messeb/volt/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/messeb/volt/releases/tag/v1.0.0
 
