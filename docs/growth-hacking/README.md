@@ -12,6 +12,67 @@ agent generating code for Volt, or a maintainer choosing what to work on next.
 
 Most recent first. Each entry says what changed and what it taught.
 
+### 2026-12-06: security headers on every response (growth loop, fourth run)
+
+Issue [#62](https://github.com/messeb/volt/issues/62). Fourth pass of the
+`growth-loop` skill, started by the scheduled job with the prompt "Do next
+feature"; phase 0 found no open PR and nothing unreleased (only the docs commit
+recording 1.4.0 since `v1.4.0`).
+
+- **Research (read 2026-12-06).** `cdn.jsdelivr.net`, `javadoc.io`, and
+  `docs.spring.io` were blocked by this session's network policy, so these come
+  from search-result snippets:
+  - Express: `helmet()` sets 13 response headers in one `app.use` call; its
+    8.x README names `Content-Security-Policy`, `Cross-Origin-Opener-Policy`,
+    `Cross-Origin-Resource-Policy`, `Strict-Transport-Security`
+    (`max-age=31536000; includeSubDomains`), `Referrer-Policy: no-referrer`,
+    `X-Content-Type-Options`, and `X-XSS-Protection: 0`
+    ([helmet 8.3.0 README](https://cdn.jsdelivr.net/npm/helmet@8.3.0/README.md),
+    snippet only; full list *unverified*).
+  - Spring Security writes `Cache-Control: no-cache, no-store, max-age=0,
+    must-revalidate`, `X-Content-Type-Options: nosniff`, and
+    `X-Frame-Options: DENY` by default, and backs off when the application sets
+    its own cache headers
+    ([reference](https://docs.spring.io/spring-security/reference/features/exploits/headers.html),
+    snippet only).
+  - Javalin ships a bundled `GlobalHeadersPlugin` "with a focus on the OWASP
+    secure headers project", configured by hand
+    ([6.1.0 Javadoc](https://javadoc.io/static/io.javalin/javalin/6.1.0/io/javalin/plugin/bundled/GlobalHeadersPlugin.html),
+    snippet only). Ktor's `DefaultHeaders` adds `Server` and `Date` only
+    ([Ktor docs](https://ktor.io/docs/server-default-headers.html)). No Jooby
+    security-headers handler found (*unverified*).
+  - Volt's own README said that error handling resets headers, so security
+    headers set in middleware vanish from `404`, `431`, and `500` responses
+    unless every exception mapper restores them.
+  - Unchanged: rate limiting (needs maintainer, question 9), compression,
+    server-sent events.
+- **ICE.** Security headers 6 x 7 x 8 = **336**; compression 5 x 6 x 6 = 180;
+  health check 3 x 6 x 9 = 162; server-sent events 5 x 5 x 5 = 125; rate
+  limiting 216 but **needs maintainer**. The docs ideas (3: Limits section,
+  405; 4: `llms.txt` and skill, 384) score higher, but this run was asked for a
+  feature, and the skill prefers shipped code then. Security headers won: they
+  turn the "secure defaults" claim into one line, fix a gap the README itself
+  documented (headers lost on error responses), and match Express's most common
+  first-week middleware. Compression was the runner-up again: a proxy usually
+  does it, and it touches every response body.
+- **Shipped.** `Volt.securityHeaders()` and `securityHeaders(SecurityHeaders)`.
+  The defaults are `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin`, and
+  `Cross-Origin-Resource-Policy: same-origin`; CSP and HSTS are opt-in through
+  `contentSecurityPolicy` and `strictTransportSecurity`. The headers are added
+  when the response is written, so they reach every status, static files, and
+  `304`, and a response that sets one itself keeps its value (Spring's
+  "back off" rule). Names must be tokens, values must not hold control
+  characters, and framing headers are refused.
+- **What it taught.** Adding the headers at commit time rather than in a filter
+  made "errors included" free: the same hook that returns the request ID covers
+  every response path. CSP was left out of the defaults on purpose: Volt now
+  serves HTML (1.2.0, 1.4.0), and a strict API policy would break those pages.
+- **Version.** New public API, backward compatible: minor, 1.5.0.
+- **Next.** The docs track, now overdue for a fourth run: idea 3 ("Limits"
+  section) and idea 4 (`llms.txt` and a user `SKILL.md`). Rate limiting still
+  waits for section 15, question 9.
+
 ### 2026-12-06: static resources from the class path (growth loop, third run)
 
 Issue [#57](https://github.com/messeb/volt/issues/57). Third pass of the
@@ -425,7 +486,10 @@ health endpoints. Jooby 4.4.0 also lists a `RateLimitHandler`, and APISIX and
 Ktor return request IDs (Volt has them from 1.3.0). Javalin
 (`Location.CLASSPATH`) and Jooby (`AssetSource`, which refuses the class path
 root) serve files from the class path; Volt does from 1.4.0
-(`staticResources`). Vert.x's `StaticHandler` CVE history (2019, 2023, 2026) shows
+(`staticResources`). Express apps add `helmet()` for security headers, Spring
+Security writes `nosniff` and `X-Frame-Options: DENY` by default, and Javalin
+bundles a `GlobalHeadersPlugin`; Volt has `securityHeaders()` from 1.5.0.
+Vert.x's `StaticHandler` CVE history (2019, 2023, 2026) shows
 file serving is where small frameworks get hurt, so Volt's traversal tests are a
 trust asset. Sources are in the 2026-12-06 Progress entry.
 
@@ -557,6 +621,7 @@ judgement, not measurements.
 | 15 | Response compression (gzip) | 5 | 6 | 6 | 180 | Ktor plugin; usually done by the proxy in front. |
 | 16 | Server-sent events | 5 | 5 | 5 | 125 | Needs a streamed response API first. |
 | 17 | Classpath resources for `staticFiles` | 5 | 7 | 6 | 210 | One jar can carry its UI; Javalin (`Location.CLASSPATH`) and Jooby (`AssetSource`, class path root refused) serve from the class path. **Done** ([#57](https://github.com/messeb/volt/issues/57)) as `staticResources`. |
+| 18 | Security headers on every response (`helmet()` equivalent) | 6 | 7 | 8 | 336 | Express `helmet`, Spring Security defaults, Javalin `GlobalHeadersPlugin`; makes "secure defaults" one line and survives error responses. **Done** ([#62](https://github.com/messeb/volt/issues/62)). |
 
 **Not recommended:** paid stars, purchased reviews, astroturfed Reddit or Hacker
 News posts, and "trending" manipulation. These are deceptive, and they undermine

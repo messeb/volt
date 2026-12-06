@@ -47,6 +47,7 @@ public final class Context {
     private boolean committed;
     private String requestIdHeader;
     private String requestId;
+    private List<Map.Entry<String, String>> securityHeaders = List.of();
 
     Context(HttpExchange exchange, long maxBodySize, JsonCodec jsonCodec) {
         this.exchange = Objects.requireNonNull(exchange, "exchange");
@@ -393,7 +394,7 @@ public final class Context {
         try {
             Headers target = exchange.getResponseHeaders();
             target.putAll(responseHeaders);
-            applyRequestId(target);
+            applyDefaultHeaders(target);
             if (status == 204 || status == 304) {
                 target.remove("Content-Length");
             } else {
@@ -418,7 +419,7 @@ public final class Context {
             long length = channel.size();
             Headers target = exchange.getResponseHeaders();
             target.putAll(responseHeaders);
-            applyRequestId(target);
+            applyDefaultHeaders(target);
             target.set("Content-Length", Long.toString(length));
             committed = true;
             exchange.sendResponseHeaders(status, head || length == 0 ? -1 : length);
@@ -449,7 +450,7 @@ public final class Context {
                 long length = connection.getContentLengthLong();
                 Headers target = exchange.getResponseHeaders();
                 target.putAll(responseHeaders);
-                applyRequestId(target);
+                applyDefaultHeaders(target);
                 if (length >= 0) {
                     target.set("Content-Length", Long.toString(length));
                 } else {
@@ -479,7 +480,16 @@ public final class Context {
         }
     }
 
-    private void applyRequestId(Headers target) {
+    void securityHeaders(List<Map.Entry<String, String>> headers) {
+        securityHeaders = Objects.requireNonNull(headers, "headers");
+    }
+
+    private void applyDefaultHeaders(Headers target) {
+        for (Map.Entry<String, String> header : securityHeaders) {
+            if (!target.containsKey(header.getKey())) {
+                target.set(header.getKey(), header.getValue());
+            }
+        }
         if (requestId != null) {
             target.set(requestIdHeader, requestId);
         }
@@ -613,6 +623,10 @@ public final class Context {
     private static void validateHeader(String name, String value) {
         validateHeaderName(name);
         Objects.requireNonNull(value, "header value");
+        validateHeaderValue(value);
+    }
+
+    static void validateHeaderValue(String value) {
         for (int index = 0; index < value.length(); index++) {
             char character = value.charAt(index);
             if (character == '\r' || character == '\n'
