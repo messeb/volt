@@ -5,8 +5,11 @@ on:
     branches: [main, "release/**"]
     # "edited" so fixing the description re-runs the convention check.
     types: [opened, synchronize, reopened, edited]
+  # Pushes to main run only the verify job. Actions caches are scoped by
+  # branch and a pull request can read its base branch's caches, so this saves
+  # the Maven cache under main for every new pull request to restore.
   push:
-    branches: ["release/**"]
+    branches: [main, "release/**"]
   workflow_dispatch:
 
 permissions:
@@ -104,8 +107,11 @@ jobs:
 
   quickstart:
     name: Run the README quick start in a clean container
-    # Editing the description changes no code, so skip the run for it.
-    if: github.event.action != 'edited'
+    # Editing the description changes no code, so skip the run for it. A push
+    # to main only seeds the Maven cache, and this job keeps no cache.
+    if: >-
+      github.event.action != 'edited' &&
+      !(github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # A fresh image with no Maven cache: the build time in the job summary is
@@ -128,6 +134,7 @@ jobs:
     needs: verify
     if: >-
       github.event_name == 'push' &&
+      startsWith(github.ref, 'refs/heads/release/') &&
       endsWith(needs.verify.outputs.version, '-rc')
     runs-on: ubuntu-latest
     timeout-minutes: 20
