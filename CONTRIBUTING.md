@@ -14,6 +14,9 @@ For anything you want to talk through before writing code, open a
 1. Install JDK 21 or newer and Maven 3.9 or newer.
 2. Fork and clone the repository.
 3. Run `mvn --batch-mode verify`.
+4. If you change the README quick start or anything in `examples/`, also run
+   `scripts/quickstart-check.sh`. It needs `curl` and checks that the README
+   block matches `examples/QuickStart.java` and that the example serves.
 
 ## Branching
 

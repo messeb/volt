@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `scripts/quickstart-check.sh` runs the README quick start, checks the
+  documented responses, and times build to first authenticated `200`. CI runs
+  it on every pull request in a clean container.
+- The README quick start shows how to run the example from a clone, without a
+  GitHub Packages token.
+
+### Fixed
+
+- `examples/QuickStart.java` now starts with `java examples/QuickStart.java`.
+  The JDK source launcher ran the `Greeting` record, the first type in the
+  file, and failed with "can't find main(String[]) method".
+- The README quick start is now the tested example file, not a separate
+  snippet.
+
 ## [1.0.0] - 2026-08-14
 
 ### Added

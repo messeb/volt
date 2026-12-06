@@ -1,11 +1,49 @@
 # Volt growth strategy
 
-Status: draft, researched 2026-12-06. Owner: maintainer. Scope: how Volt can
+Status: draft, researched 2026-12-06, progress updated 2026-12-06. Owner:
+maintainer. Scope: how Volt can
 grow as a small Java HTTP framework for developers and AI coding agents, with
 notes on Domain-Driven Design use.
 
 Read this first if you are a developer deciding whether to use Volt, an AI
 agent generating code for Volt, or a maintainer choosing what to work on next.
+
+## Progress
+
+Most recent first. Each entry says what changed and what it taught.
+
+### 2026-12-06: CI-tested quickstart (idea 1, ICE 504)
+
+Issue [#27](https://github.com/messeb/volt/issues/27), pull request
+[#28](https://github.com/messeb/volt/pull/28).
+
+- **Shipped.** `scripts/quickstart-check.sh` checks that the README quick
+  start matches `examples/QuickStart.java`, launches the example as documented,
+  checks the documented responses (200 with key, 401 without or with a wrong
+  key, public `/health`), and compiles every file in `examples/`. CI runs it on
+  every pull request in a fresh `maven:3.9-eclipse-temurin-21` container with no
+  Maven cache, and writes the timings to the job summary. The README now shows
+  how to run the example from a clone without a GitHub Packages token.
+- **Found.** The shipped `examples/QuickStart.java` did not start. The JDK
+  source launcher ran the `Greeting` record, the first type in the file, and
+  failed with "can't find main(String[]) method". No visitor who copied the
+  example could have run it. That supports the plan's premise: unverified
+  examples are a real funnel leak, not a theoretical one.
+- **Baseline** (first clean-container run, Temurin 21.0.12, GitHub-hosted
+  runner): build from source with a cold Maven cache 6.0 s, launch to first
+  authenticated 200 0.7 s, total 6.7 s. One run only; read it as an order of
+  magnitude, not a benchmark.
+- **Not measured yet.** The baseline covers the clone path. It excludes
+  installing the JDK and Maven, and it does not cover the dependency path a real
+  project takes: creating a GitHub token with `read:packages` and editing
+  `~/.m2/settings.xml`. That step cannot run anonymously in CI, so it stays
+  unmeasured until Volt is on Maven Central (idea 2). The friction is probably
+  there, not in the 7 seconds measured here.
+- **Next.** Idea 3, one "Limits" section in the README (ICE 405), is the best
+  next task: cheap, needs no maintainer decision, and the quickstart check now
+  guards the README's code. Idea 2, Maven Central (ICE 432), ranks higher but
+  is blocked on open question 2 (signing and release ownership). Answering that
+  question unblocks the largest remaining activation fix.
 
 ## 1. Summary
 
@@ -35,6 +73,8 @@ Facts taken from the repository (`README.md`, `CHANGELOG.md`):
   jar-size figures are "targets, not verified guarantees", and the current core
   jar is above the size target.
 - Installation requires GitHub Packages credentials, not Maven Central.
+  Trying the quick start from a clone needs no credentials, and CI checks that
+  path on every pull request (see Progress).
 
 Growth implications:
 
@@ -139,9 +179,12 @@ Phase 30-60 probe tests it.
 
 - **Metric:** time from opening the README to a first passing, authenticated
   endpoint in a clean environment. Script it and run it on every release.
+  *Done for the clone path:* `scripts/quickstart-check.sh` runs on every pull
+  request. Baseline 6.7 s from cold build to first authenticated 200.
 - **Fixes, in order:** publish to Maven Central (or give one copy-paste command
-  for GitHub Packages); make the quickstart a CI-tested file; merge the
-  repeated caveats into one "Limits" section.
+  for GitHub Packages); ~~make the quickstart a CI-tested file~~ (done,
+  [#28](https://github.com/messeb/volt/pull/28)); merge the repeated caveats
+  into one "Limits" section.
 - **Retention signals:** a second release upgraded in a dependent project;
   issues or discussions from people other than the maintainer; a project still
   on Volt 90 days after its first commit. Most of these need opt-in telemetry,
@@ -155,7 +198,8 @@ Phase 30-60 probe tests it.
   publishes them; check), and opt-in version-check pings only if the maintainer
   chooses to add them.
 - **Supporting metrics:**
-  1. Clean-room time to first authenticated 200, per release.
+  1. Clean-room time to first authenticated 200, per release. Baseline
+     2026-12-06, clone path: 6.7 s (job summary of the `quickstart` CI job).
   2. Pass rate on the five-prompt agent benchmark, with and without the skill.
   3. Quickstart-to-second-page ratio, from cookieless aggregate docs analytics.
   4. Unique contributors and issue reporters per month.
@@ -170,7 +214,7 @@ judgement, not measurements.
 
 | Rank | Idea | Impact | Confidence | Ease | ICE | Why |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | CI-tested quickstart that runs in a clean container | 7 | 8 | 9 | 504 | Removes the largest unverified claim in the funnel. |
+| 1 | CI-tested quickstart that runs in a clean container | 7 | 8 | 9 | 504 | Removes the largest unverified claim in the funnel. **Done** ([#28](https://github.com/messeb/volt/pull/28)); found and fixed a broken example. |
 | 2 | Publish to Maven Central; drop the GitHub token step | 9 | 8 | 6 | 432 | Largest install-friction fix; costs release plumbing. |
 | 3 | Consolidate the README into one "Limits" section; verified claims only | 5 | 9 | 9 | 405 | Cheap trust gain; also helps agents extract facts. |
 | 4 | `llms.txt` and one `SKILL.md` with verified snippets | 8 | 6 | 8 | 384 | Targets the agent persona directly; weak consumption data, so probe it. |
@@ -210,8 +254,9 @@ this draft. Confirm before acting.
 ## 13. Timeline
 
 **Days 0-30: measure and remove friction.**
-- Script the clean-room run that times install to first authenticated 200.
-- Make the quickstart a CI-tested file.
+- ~~Script the clean-room run that times install to first authenticated
+  200.~~ Done for the clone path; the dependency path waits on Maven Central.
+- ~~Make the quickstart a CI-tested file.~~ Done.
 - Consolidate the README caveats into one "Limits" section.
 - Decide on Maven Central publication.
 - Learn: how long install and first request really take, and whether a

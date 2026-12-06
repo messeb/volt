@@ -102,6 +102,27 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  quickstart:
+    name: Run the README quick start in a clean container
+    # Editing the description changes no code, so skip the run for it.
+    if: github.event.action != 'edited'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A fresh image with no Maven cache: the build time in the job summary is
+    # what a newcomer on a clean machine would see.
+    container: maven:3.9-eclipse-temurin-21
+
+    concurrency:
+      group: quickstart-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Run the quick start and time the first authenticated 200
+        run: scripts/quickstart-check.sh
+
   publish-rc:
     name: Publish release candidate
     needs: verify
