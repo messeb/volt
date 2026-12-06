@@ -63,6 +63,7 @@ public final class Volt implements AutoCloseable {
     private volatile Consumer<? super RequestLog> requestLogSink;
     private volatile List<Map.Entry<String, String>> securityHeaders = List.of();
     private volatile String requestIdHeader;
+    private volatile boolean etags;
     private volatile State state = State.NEW;
     private volatile HttpServer transport;
     private ExecutorService executor;
@@ -198,6 +199,31 @@ public final class Volt implements AutoCloseable {
         synchronized (lifecycleLock) {
             requireNew("security headers");
             securityHeaders = headers;
+        }
+        return this;
+    }
+
+    /**
+     * Adds a weak {@code ETag} to {@code 200} responses to {@code GET} and {@code HEAD}
+     * whose body is held in memory ({@code text}, {@code html}, {@code json},
+     * {@code bytes}, {@code empty}), and answers a matching {@code If-None-Match} with
+     * {@code 304} and no body.
+     *
+     * <p>The tag is {@code W/"<length>-<hash>"}, from the length of the body and the
+     * first 128 bits of its SHA-256 digest, so it reveals nothing the body does not. A
+     * handler that sets its own valid {@code ETag}, such as a version number, keeps it,
+     * and that tag is compared instead; no hash is computed then. Comparison is weak
+     * (RFC 9110 section 13.1.2), {@code *} matches, and a malformed {@code If-None-Match}
+     * never matches. A {@code 304} keeps the other response headers, such as
+     * {@code Cache-Control}, {@code Set-Cookie}, request IDs, and security headers, but
+     * drops {@code Content-Type}. Static files and class path resources keep their own
+     * {@code Last-Modified} handling; errors, redirects, and other methods are not
+     * touched. Off by default.
+     */
+    public Volt etags() {
+        synchronized (lifecycleLock) {
+            requireNew("ETags");
+            etags = true;
         }
         return this;
     }
@@ -637,6 +663,9 @@ public final class Volt implements AutoCloseable {
                 }
             }
             try {
+                if (etags) {
+                    context.applyEtag();
+                }
                 context.commit();
             } catch (IOException exception) {
                 exchange.close();
