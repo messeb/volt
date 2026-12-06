@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `Context.attachment()` and `Context.attachment(filename)` set
+  `Content-Disposition: attachment` so browsers download the response. File
+  names keep only their last path segment, plain ASCII names are quoted, other
+  names get an ASCII fallback and a UTF-8 `filename*`, and control characters,
+  bidirectional controls, malformed UTF-16, blank names, `.`, `..`, and names
+  over 255 UTF-8 bytes are refused
+  ([#77](https://github.com/messeb/volt/issues/77)).
+
 ## [1.7.0] - 2026-12-06
 
 ### Added

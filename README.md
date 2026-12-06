@@ -36,6 +36,9 @@ Volt.create()
 - **Cookies** — read request cookies and set or clear response cookies, with
   `HttpOnly`, `SameSite=Lax`, and `Path=/` by default and attribute injection
   refused.
+- **Downloads** — `ctx.attachment(filename)` sets `Content-Disposition` with
+  safe quoting, UTF-8 names, and directories, control characters, and
+  bidirectional overrides refused.
 - **ETags** — weak `ETag`s on dynamic `GET` responses and `304 Not Modified`
   for a matching `If-None-Match`, opt-in with one call.
 - **Request logging** — one line per request, with no query strings, headers,
@@ -421,6 +424,35 @@ and `Cookie.toString()` name the cookie but never contain its value. Cookies
 are not signed or encrypted: store an opaque session ID, not data you trust.
 Like other headers, a cookie set before an exception is dropped from the error
 response.
+
+## Downloads
+
+```java
+Volt.port(8080)
+    .get("/reports/{id}", ctx -> ctx
+        .attachment("Bericht " + ctx.path("id") + ".csv")
+        .bytes(csv(ctx.path("id")), "text/csv; charset=utf-8"))
+    .start();
+```
+
+`ctx.attachment()` sets `Content-Disposition: attachment`, so a browser saves
+the response instead of showing it, like Express's `res.attachment()`.
+`ctx.attachment(filename)` also suggests a file name. Unlike Express, it does
+not change `Content-Type`; set that with `bytes`, `text`, or `json` as usual.
+Serving a user's uploaded file as an attachment also keeps the browser from
+rendering it inside your site.
+
+Only the part after the last `/` or `\` is used, so `../../etc/passwd` becomes
+`passwd` and server paths never reach the browser. A name in printable ASCII
+without `"`, `\`, or `%` is sent as `filename="..."`. Any other name, such as
+`Bericht März.csv`, is sent as an ASCII fallback with `_` in place of the other
+characters plus a UTF-8 `filename*` (RFC 6266 and RFC 8187), which current
+browsers prefer. Control characters, bidirectional controls (which can make
+`invoice\u202Etxt.exe` look like `invoiceexe.txt`), malformed UTF-16, blank
+names, `.`, `..`, and names over 255 UTF-8 bytes throw
+`IllegalArgumentException`, so a hostile stored name fails the request with
+`500` instead of reaching the header. Like other headers, the header is dropped
+when the handler throws.
 
 ## ETags and 304 Not Modified
 
