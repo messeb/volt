@@ -12,6 +12,64 @@ agent generating code for Volt, or a maintainer choosing what to work on next.
 
 Most recent first. Each entry says what changed and what it taught.
 
+### 2026-12-06: cookies with secure defaults (growth loop, fifth run)
+
+Issue [#67](https://github.com/messeb/volt/issues/67). Fifth pass of the
+`growth-loop` skill, started by the scheduled job with the prompt "Do next
+feature"; phase 0 found no open PR and nothing unreleased (only the docs commit
+recording 1.5.0 since `v1.5.0`).
+
+- **Research (read 2026-12-06).** Search results and Javadoc snippets; the
+  official Express API page did not come up, so its option list rests on a
+  secondary guide:
+  - Express: `res.cookie()` and `res.clearCookie()` are built in, with
+    `httpOnly`, `secure`, `sameSite`, `maxAge`, `domain`, and `path` options,
+    `path` defaulting to `/`; `httpOnly` is off by default
+    ([flaviocopes.com](https://flaviocopes.com/express-cookies/), secondary;
+    reading request cookies needs the `cookie-parser` middleware).
+  - Javalin: `ctx.cookie(...)` and an `io.javalin.http.Cookie` class with
+    `getSameSite`/`setSameSite`
+    ([6.1.1 Javadoc](https://javadoc.io/static/io.javalin/javalin/6.1.1/io/javalin/http/Cookie.html)).
+  - Jooby: `Context.setResponseCookie(Cookie)` and a `SameSite` enum; a value
+    that needs `Secure` (that is, `None`) on a cookie without it throws
+    `IllegalArgumentException`
+    ([4.2.0 `SameSite` Javadoc](https://javadoc.io/static/io.jooby/jooby/4.2.0/io.jooby/io/jooby/SameSite.html)).
+  - Browsers treat a cookie without `SameSite` as `Lax`, and drop
+    `SameSite=None` without `Secure`
+    ([web.dev](https://web.dev/articles/samesite-cookies-explained)).
+  - Volt had no cookie API: handlers parsed `Cookie` by hand and wrote
+    `Set-Cookie` strings themselves, which is where `HttpOnly` gets forgotten
+    and a `;` in a value injects attributes.
+- **ICE.** Cookies 7 x 8 x 8 = **448**; ETag for dynamic responses (Express sets
+  a weak ETag by default, *unverified* for the current version) 4 x 6 x 7 =
+  168; compression 180; health check 162; server-sent events 125; rate limiting
+  still **needs maintainer**. The docs ideas (3: 405, 4: 384) were skipped again
+  because the run asked for a feature. Cookies won: every compared framework
+  has them, any login or UI preference needs them, and the defaults can be
+  stricter than Express's (`HttpOnly` on). Compression stayed the runner-up for
+  the same reason as before: a proxy usually does it.
+- **Shipped.** `ctx.cookie(name)` and `ctx.cookies()` read request cookies
+  (first value wins, malformed pairs skipped, quotes removed, no URL decoding).
+  `ctx.cookie(name, value)`, `ctx.cookie(Cookie)`, and `ctx.clearCookie(...)`
+  write `Set-Cookie`. `Cookie` is immutable, defaults to `Path=/`, `HttpOnly`,
+  and `SameSite=Lax`, and refuses non-token names, values outside the RFC 6265
+  cookie octets, more than 4096 bytes of name and value, `;` or control
+  characters in `Path`, and anything but host-name characters in `Domain`.
+  `SameSite=None` without `Secure` and broken `__Secure-`/`__Host-` prefix rules
+  fail when the header is written. Messages and `toString()` never contain the
+  value.
+- **What it taught.** Strict validation removed the need for any escaping: by
+  refusing everything outside the cookie octets, the `Set-Cookie` writer is a
+  plain concatenation that cannot be injected. `Secure` stays opt-in, unlike
+  `HttpOnly`, because a default that silently drops the cookie on a plain-HTTP
+  dev server would cost more trust than it buys.
+- **Version.** New public API, backward compatible: minor, 1.6.0.
+- **Next.** The docs track, now overdue for a fifth run: idea 3 ("Limits"
+  section; the README still repeats the body-limit caveat twice) and idea 4
+  (`llms.txt` and a user `SKILL.md`). Signed cookies or sessions would be the
+  natural follow-up feature but widen the scope (key management); rate limiting
+  still waits for section 15, question 9.
+
 ### 2026-12-06: security headers on every response (growth loop, fourth run)
 
 Issue [#62](https://github.com/messeb/volt/issues/62). Fourth pass of the
@@ -506,6 +564,9 @@ root) serve files from the class path; Volt does from 1.4.0
 (`staticResources`). Express apps add `helmet()` for security headers, Spring
 Security writes `nosniff` and `X-Frame-Options: DENY` by default, and Javalin
 bundles a `GlobalHeadersPlugin`; Volt has `securityHeaders()` from 1.5.0.
+Express (`res.cookie`), Javalin (`ctx.cookie`), and Jooby (`setResponseCookie`,
+`SameSite=None` requires `Secure`) have cookie helpers; Volt has them from 1.6.0
+with `HttpOnly` on by default.
 Vert.x's `StaticHandler` CVE history (2019, 2023, 2026) shows
 file serving is where small frameworks get hurt, so Volt's traversal tests are a
 trust asset. Sources are in the 2026-12-06 Progress entry.
@@ -639,6 +700,9 @@ judgement, not measurements.
 | 16 | Server-sent events | 5 | 5 | 5 | 125 | Needs a streamed response API first. |
 | 17 | Classpath resources for `staticFiles` | 5 | 7 | 6 | 210 | One jar can carry its UI; Javalin (`Location.CLASSPATH`) and Jooby (`AssetSource`, class path root refused) serve from the class path. **Done** ([#57](https://github.com/messeb/volt/issues/57)) as `staticResources`. |
 | 18 | Security headers on every response (`helmet()` equivalent) | 6 | 7 | 8 | 336 | Express `helmet`, Spring Security defaults, Javalin `GlobalHeadersPlugin`; makes "secure defaults" one line and survives error responses. **Done** ([#62](https://github.com/messeb/volt/issues/62)). |
+| 19 | Cookies: read, set, clear, with `HttpOnly` and `SameSite=Lax` by default | 7 | 8 | 8 | 448 | Express `res.cookie`, Javalin `ctx.cookie`, Jooby `setResponseCookie`; hand-built `Set-Cookie` invites attribute injection. **Done** ([#67](https://github.com/messeb/volt/issues/67)). |
+| 20 | ETag for dynamic responses | 4 | 6 | 7 | 168 | Express sets a weak ETag by default (*unverified* for 5.x); saves bandwidth for polling clients. |
+| 21 | Signed cookies or sessions | 5 | 5 | 4 | 100 | Express `cookie-parser` secrets, Jooby sessions; needs key handling and rotation, so a larger scope. |
 
 **Not recommended:** paid stars, purchased reviews, astroturfed Reddit or Hacker
 News posts, and "trending" manipulation. These are deceptive, and they undermine

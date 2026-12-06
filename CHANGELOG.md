@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Cookies: `Context.cookie(name)` and `cookies()` read request cookies;
+  `cookie(name, value)`, `cookie(Cookie)`, and `clearCookie` set and delete
+  them. The new `Cookie` class defaults to `Path=/`, `HttpOnly`, and
+  `SameSite=Lax`, with `secure`, `maxAge`, `domain`, `path`, `httpOnly`, and
+  `sameSite`. Names must be tokens and values cookie octets, so attributes
+  cannot be injected; `SameSite=None` needs `Secure`, the `__Secure-` and
+  `__Host-` prefixes are enforced, and error messages never contain the value.
+
 ## [1.5.0] - 2026-12-06
 
 ### Added
