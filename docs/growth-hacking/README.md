@@ -79,6 +79,23 @@ recording 1.9.0 since `v1.9.0`).
   does for `Vary`) would be wrong here. The mutation check (Vary, `q=0`,
   specificity, parameters, position, `null`) turned tests red each time.
 - **Version.** New public API, backward compatible: minor, 1.10.0.
+- **Released.** [v1.10.0](https://github.com/messeb/volt/releases/tag/v1.10.0)
+  on 2026-12-06 by the scheduled run, with no human step: feature PR
+  [#89](https://github.com/messeb/volt/pull/89) squash-merged, Prepare Release
+  and Release started with `repository_dispatch`, back-merge
+  [#90](https://github.com/messeb/volt/pull/90) (versions only) merged with a
+  merge commit, and `v1.10.0` is reachable from `main`. Verified as a stranger:
+  the jar (135,450 bytes) and `.sha256` downloaded without credentials,
+  `sha256sum -c` passed, and a source-launcher program run against the release
+  jar over a real socket got HTML for a browser `Accept`, JSON for
+  `application/json`, and `406` with `Vary: Accept` and no echoed header for
+  `image/png` and for `text/*, text/html;q=0`.
+- **Release friction.** None: every job on PR #89, on the `release/1.10.0`
+  push, and on back-merge PR #90 passed on the first run.
+- **Metric baseline (read 2026-12-06).** Jar `download_count`: v1.10.0 0 (read
+  right after the agent's own download; the counter lags), v1.9.0 2 (0 at the
+  last reading), v1.8.0 2. The rises still match the agents' own verification
+  downloads; no sign of external use yet.
 - **Next.** The docs track (ideas 3 and 4) is overdue for a ninth run.
   Feature candidates: health check (162), typed path parameters (162),
   server-sent events (125), static-file compression (120), multipart uploads
@@ -829,14 +846,15 @@ Issue [#27](https://github.com/messeb/volt/issues/27), pull request
 
 Facts taken from the repository (`README.md`, `CHANGELOG.md`):
 
-- Version 1.9.0, released 2026-12-06 (1.0.0 was 2026-08-14).
+- Version 1.10.0, released 2026-12-06 (1.0.0 was 2026-08-14).
 - Fluent routing, route-option auth (API key and bearer), CORS, middleware, a
   dependency-free JSON codec, `VoltTest`, request logging (1.1.0), static
   file serving (1.2.0), request IDs (1.3.0), static resources from the
   class path (1.4.0), security headers on every response (1.5.0), cookies
   with secure defaults (1.6.0), opt-in ETags with `304` for dynamic
-  responses (1.7.0), safe `Content-Disposition` downloads (1.8.0), and opt-in
-  gzip compression for in-memory responses (1.9.0).
+  responses (1.7.0), safe `Content-Disposition` downloads (1.8.0), opt-in
+  gzip compression for in-memory responses (1.9.0), and `Accept` negotiation
+  with `ctx.accepts(...)` (1.10.0).
 - The README states what is not there yet: built-in rate limiting, metrics,
   and TLS configuration. Request logging was on that list until issue #34. The startup, heap, throughput, and
   jar-size figures are "targets, not verified guarantees", and the current core
