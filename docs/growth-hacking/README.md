@@ -12,6 +12,59 @@ agent generating code for Volt, or a maintainer choosing what to work on next.
 
 Most recent first. Each entry says what changed and what it taught.
 
+### 2026-12-06: typed path parameters (growth loop, tenth run)
+
+Issue [#94](https://github.com/messeb/volt/issues/94). Tenth pass of the
+`growth-loop` skill, started by the scheduled job with the prompt "Do next
+feature"; phase 0 found no open PR and nothing unreleased (only the docs commit
+recording 1.10.0 since `v1.10.0`).
+
+- **Research (read 2026-12-06).** `javalin.io` does not resolve from the agent
+  session's network, so Javalin claims rest on earlier entries; search results
+  only otherwise:
+  - Jooby reads typed path variables with `ctx.path("id").intValue()` and
+    offers a regex route `/user/{id:[0-9]+}` as a guard
+    ([jooby.io](https://jooby.io)); what a failed conversion answers is
+    *unverified*.
+  - Javalin `pathParamAsClass`/`queryParamAsClass` with `check(...)` and
+    `ValidationException`
+    ([5.0 notes](https://javalin.io/news/javalin-5.0.0-stable.html), read in the
+    ninth run); the default status in 7.x is *unverified*.
+  - JAX-RS answers `400` when a path template variable cannot be converted;
+    a Quarkus user reports `404` for query conversion failures (secondary
+    sources in search snippets, *unverified*).
+  - Helidon SE 4 server-sent events: `SseSink` from `helidon-webserver-sse`,
+    one virtual thread per HTTP/1.1 request
+    ([Helidon SSE](https://helidon.io/docs/v4/se/sse),
+    [InfoQ](https://www.infoq.com/articles/helidon-4-adopts-virtual-threads)).
+  - Found in the code, not the web: `Integer.parseInt` accepts non-ASCII
+    digits (`"١٢"` is `12`), so `queryInt` let two URLs name one number.
+- **ICE.** Typed path parameters rescored 3 x 7 x 9 = **189** (Jooby confirms
+  the pattern, and the hand-written `parseInt` in a handler is a `500` today);
+  health check 162; server-sent events 125 (Helidon confirms the demand, but it
+  needs a streamed response API first); static-file compression 120; multipart
+  uploads 108. Rate limiting and trusted-proxy addresses still **need
+  maintainer**. The docs ideas (3: 405, 4: 384) were skipped again because the
+  run asked for a feature. Typed parameters won because they make "validate
+  input at the boundary, explicit errors" true for the most common route shape
+  (`/things/{id}`) in one small run; the health check was the runner-up and is
+  still one route in Volt.
+- **Shipped.** `ctx.pathInt(name)`, `ctx.pathLong(name)`, and
+  `ctx.queryLong(name, fallback)`. One strict parser behind all integer helpers:
+  optional `+` or `-`, then ASCII `0-9`, range-checked (no wrap). Missing path
+  parameter, malformed, or out of range is a `400` naming the parameter, never
+  the value. `queryInt` moved to the same parser, so it now refuses non-ASCII
+  digits (a `Fixed` entry in the changelog).
+- **What it taught.** The JDK number parsers are locale-agnostic but not
+  ASCII-only; any helper that turns URL text into numbers needs its own digit
+  check. The mutation check (digit check off, range check off) turned the
+  non-ASCII and overflow tests red.
+- **Version.** New public API, backward compatible: minor, 1.11.0.
+- **Next.** The docs track (ideas 3 and 4) is overdue for a tenth run.
+  Feature candidates: health check (162), server-sent events (125, needs a
+  streamed response first), static-file compression (120), multipart uploads
+  (108); rate limiting and trusted-proxy addresses wait for the maintainer.
+
 ### 2026-12-06: content negotiation with `ctx.accepts` (growth loop, ninth run)
 
 Issue [#88](https://github.com/messeb/volt/issues/88). Ninth pass of the
@@ -917,6 +970,9 @@ middleware (1 KB threshold, skips `no-transform`), and Ktor, Jooby, and Helidon
 have it too; Volt has opt-in gzip `compression()` from 1.9.0.
 Express has `req.accepts` and `res.format` for `Accept` negotiation; Volt has
 `ctx.accepts(...)` and `NotAcceptable` from 1.10.0.
+Javalin (`pathParamAsClass`) and Jooby (`ctx.path("id").intValue()`) convert
+path parameters; Volt has `pathInt` and `pathLong` from 1.11.0. Helidon SE 4
+ships server-sent events (`SseSink`).
 Vert.x's `StaticHandler` CVE history (2019, 2023, 2026) shows
 file serving is where small frameworks get hurt, so Volt's traversal tests are a
 trust asset. Sources are in the 2026-12-06 Progress entry.
@@ -1058,7 +1114,7 @@ judgement, not measurements.
 | 24 | Content negotiation (`req.accepts`, `res.format`) | 4 | 7 | 8 | 224 | Express built-ins; hand-written `Accept` checks ignore `q=0` and forget `Vary`. Rescored 2026-12-06 (ninth run). **Done** ([#88](https://github.com/messeb/volt/issues/88)) as `ctx.accepts(...)` and `NotAcceptable`. |
 | 25 | Compression for static files and class path resources | 4 | 6 | 5 | 120 | Second slice of #82: JS and CSS are the largest compressible bodies, but they stream, so it needs a streamed gzip path or cached `.gz` siblings. |
 | 26 | Client address behind a trusted proxy (`trust proxy`, `req.ip`) | 4 | 5 | 6 | 120 | Express `trust proxy`; spoofable unless the last proxy overwrites `X-Forwarded-For`, and client IPs are personal data (section 12). **Needs maintainer**, together with rate limiting (section 15, question 9). |
-| 27 | Typed path parameters (`pathInt`, `pathLong`, `queryLong`) answering `400` | 3 | 6 | 9 | 162 | Javalin `pathParamAsClass`; Volt has `queryInt` and `queryBool` only. |
+| 27 | Typed path parameters (`pathInt`, `pathLong`, `queryLong`) answering `400` | 3 | 7 | 9 | 189 | Javalin `pathParamAsClass`, Jooby `ctx.path("id").intValue()`; a hand-written `parseInt` is a `500`. Rescored 2026-12-06 (tenth run). **Done** ([#94](https://github.com/messeb/volt/issues/94)), with ASCII-only digits. |
 
 **Not recommended:** paid stars, purchased reviews, astroturfed Reddit or Hacker
 News posts, and "trending" manipulation. These are deceptive, and they undermine

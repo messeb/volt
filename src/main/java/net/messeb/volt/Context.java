@@ -89,6 +89,35 @@ public final class Context {
         return value;
     }
 
+    /**
+     * Returns a path parameter as an {@code int}.
+     *
+     * <p>The value must be an optional {@code +} or {@code -} followed by ASCII
+     * digits {@code 0-9} and fit in an {@code int}. Non-ASCII digits are refused
+     * so that each number has one spelling.
+     *
+     * @param name the parameter name from the route pattern
+     * @return the parsed value
+     * @throws BadRequest if the parameter is missing, malformed, or out of range
+     */
+    public int pathInt(String name) {
+        return (int) parseInteger(pathRequired(name), Integer.MIN_VALUE, Integer.MAX_VALUE,
+                "invalid integer path parameter: " + name);
+    }
+
+    /**
+     * Returns a path parameter as a {@code long}, with the same rules as
+     * {@link #pathInt(String)}.
+     *
+     * @param name the parameter name from the route pattern
+     * @return the parsed value
+     * @throws BadRequest if the parameter is missing, malformed, or out of range
+     */
+    public long pathLong(String name) {
+        return parseInteger(pathRequired(name), Long.MIN_VALUE, Long.MAX_VALUE,
+                "invalid integer path parameter: " + name);
+    }
+
     public String query(String name) {
         List<String> values = queryValues(name);
         return values.isEmpty() ? null : values.getFirst();
@@ -111,18 +140,41 @@ public final class Context {
         return queryValues(name);
     }
 
+    /**
+     * Returns a query parameter as an {@code int}, or {@code fallback} when it is
+     * absent. The value must be an optional sign followed by ASCII digits and fit
+     * in an {@code int}.
+     *
+     * @param name the parameter name
+     * @param fallback the value to return when the parameter is absent
+     * @return the parsed value or {@code fallback}
+     * @throws BadRequest if the value is malformed or out of range
+     */
     public int queryInt(String name, int fallback) {
         String value = query(name);
         if (value == null) {
             return fallback;
         }
-        try {
-            return Integer.parseInt(value);
-        } catch (NumberFormatException exception) {
-            var badRequest = new BadRequest("invalid integer query parameter: " + name);
-            badRequest.initCause(exception);
-            throw badRequest;
+        return (int) parseInteger(value, Integer.MIN_VALUE, Integer.MAX_VALUE,
+                "invalid integer query parameter: " + name);
+    }
+
+    /**
+     * Returns a query parameter as a {@code long}, or {@code fallback} when it is
+     * absent, with the same rules as {@link #queryInt(String, int)}.
+     *
+     * @param name the parameter name
+     * @param fallback the value to return when the parameter is absent
+     * @return the parsed value or {@code fallback}
+     * @throws BadRequest if the value is malformed or out of range
+     */
+    public long queryLong(String name, long fallback) {
+        String value = query(name);
+        if (value == null) {
+            return fallback;
         }
+        return parseInteger(value, Long.MIN_VALUE, Long.MAX_VALUE,
+                "invalid integer query parameter: " + name);
     }
 
     public boolean queryBool(String name, boolean fallback) {
@@ -903,6 +955,30 @@ public final class Context {
             }
             throw new IllegalStateException(operation + " failed", cause);
         }
+    }
+
+    static long parseInteger(String value, long min, long max, String message) {
+        int start = value.startsWith("+") || value.startsWith("-") ? 1 : 0;
+        boolean valid = value.length() > start;
+        for (int i = start; valid && i < value.length(); i++) {
+            char c = value.charAt(i);
+            valid = c >= '0' && c <= '9';
+        }
+        if (!valid) {
+            throw new BadRequest(message);
+        }
+        long parsed;
+        try {
+            parsed = Long.parseLong(value);
+        } catch (NumberFormatException exception) {
+            var badRequest = new BadRequest(message);
+            badRequest.initCause(exception);
+            throw badRequest;
+        }
+        if (parsed < min || parsed > max) {
+            throw new BadRequest(message);
+        }
+        return parsed;
     }
 
     private static void requireName(String value, String subject) {

@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `Context.pathInt(name)` and `pathLong(name)` read typed path parameters, and
+  `queryLong(name, fallback)` joins `queryInt`. A missing path parameter, a
+  malformed value, or a value out of range is a `400` that names the parameter
+  without echoing the value ([#94](https://github.com/messeb/volt/issues/94)).
+
+### Fixed
+
+- `queryInt` refuses non-ASCII digits such as `١٢`, which `Integer.parseInt`
+  accepted, so each number has one spelling in a URL
+  ([#94](https://github.com/messeb/volt/issues/94)).
+
 ## [1.10.0] - 2026-12-06
 
 ### Added
