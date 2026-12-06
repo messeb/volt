@@ -71,7 +71,7 @@ current release; every published version is listed on the
     <dependency>
         <groupId>net.messeb</groupId>
         <artifactId>volt</artifactId>
-        <version>1.0.0</version>
+        <version>1.0.1</version>
     </dependency>
 </dependencies>
 ```
@@ -88,23 +88,23 @@ With JDK 21+ and nothing else, fetch the jar and the quick start, then run it:
 
 <!-- release-download:start -->
 ```bash
-curl -fLO https://github.com/messeb/volt/releases/download/v1.0.0/volt-1.0.0.jar
+curl -fLO https://github.com/messeb/volt/releases/download/v1.0.1/volt-1.0.1.jar
 ```
 
 ```bash
-curl -fLO https://github.com/messeb/volt/releases/download/v1.0.0/volt-1.0.0.jar.sha256
+curl -fLO https://github.com/messeb/volt/releases/download/v1.0.1/volt-1.0.1.jar.sha256
 ```
 
 ```bash
-sha256sum -c volt-1.0.0.jar.sha256
+sha256sum -c volt-1.0.1.jar.sha256
 ```
 
 ```bash
-curl -fLO https://raw.githubusercontent.com/messeb/volt/v1.0.0/examples/QuickStart.java
+curl -fLO https://raw.githubusercontent.com/messeb/volt/v1.0.1/examples/QuickStart.java
 ```
 
 ```bash
-API_KEY=change-me java -cp volt-1.0.0.jar QuickStart.java
+API_KEY=change-me java -cp volt-1.0.1.jar QuickStart.java
 ```
 <!-- release-download:end -->
 

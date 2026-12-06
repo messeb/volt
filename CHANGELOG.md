@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-06
+
 ### Added
 
 - `scripts/quickstart-check.sh` runs the README quick start, checks the
@@ -43,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The branded public entry point is `Volt`, with `create()`, `create(int)`, and
   `port(int)` factories.
 
-[Unreleased]: https://github.com/messeb/volt/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/messeb/volt/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/messeb/volt/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/messeb/volt/releases/tag/v1.0.0
 
