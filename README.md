@@ -35,6 +35,8 @@ Volt.create()
 - **Middleware** — before and after filters, scoped to routes or groups.
 - **Request logging** — one line per request, with no query strings, headers,
   or client addresses in it.
+- **Static files** — serve a directory like `express.static`, with traversal,
+  dotfile, and symlink escapes refused.
 - **Virtual threads** — a blocking programming model on JDK 21 virtual
   threads; no async API is exposed.
 - **Testable without a socket** — `VoltTest` drives handlers in memory.
@@ -293,6 +295,34 @@ Error handling resets the selected response and its headers before mapping the
 failure. Required request IDs or security headers should therefore be restored
 by an exception mapper or matching `after` middleware. Configured CORS headers
 are reapplied separately to error responses.
+
+## Static files
+
+```java
+Volt.port(8080)
+    .staticFiles("/assets", Path.of("public"), Auth.none())
+    .get("/api/health", ctx -> ctx.text("ok"))
+    .start();
+```
+
+`staticFiles(prefix, directory)` serves the files below `directory` for `GET`
+and `HEAD`: `/assets/app.js` answers with `public/app.js`, and `/assets/` or a
+subdirectory answers with its `index.html`. Use `/` as the prefix to serve a
+whole site. Files are streamed, not loaded into memory, with a `Content-Type`
+from their extension (`application/octet-stream` when unknown),
+`X-Content-Type-Options: nosniff`, and `Last-Modified`. A request with a
+matching `If-Modified-Since` gets `304 Not Modified`.
+
+Everything outside the directory answers `404`, the same as a missing file:
+`..` and `.` segments in any encoding (`%2e%2e`, `..%2F`), backslashes, colons,
+NUL bytes, dotfiles and dot-directories such as `.env` and `.git`, and symbolic
+links whose target lies outside the directory. There are no directory listings
+and no redirects.
+
+The files form an ordinary route, so middleware, CORS, and default route
+options apply. With an app-wide `apiKey` or `bearerAuth`, files need the key
+too, unless you pass `Auth.none()` as above. A more specific route under the
+same prefix, such as `/api/health` next to `staticFiles("/", ...)`, wins.
 
 ## Request logging
 

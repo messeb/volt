@@ -6,6 +6,7 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
+import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayDeque;
@@ -247,6 +248,39 @@ public final class Volt implements AutoCloseable {
             }
         }
         return this;
+    }
+
+    /**
+     * Serves the files below {@code directory} under the URL {@code prefix}, for
+     * {@code GET} and {@code HEAD}. {@code staticFiles("/assets", Path.of("public"))}
+     * answers {@code /assets/app.js} with {@code public/app.js}, and {@code /assets/}
+     * with {@code public/index.html}. There are no directory listings.
+     *
+     * <p>Files are streamed with a {@code Content-Type} from their extension,
+     * {@code X-Content-Type-Options: nosniff}, and {@code Last-Modified}; a matching
+     * {@code If-Modified-Since} answers {@code 304}. Dotfiles such as {@code .env},
+     * {@code ..} segments, and symbolic links that lead outside the directory answer
+     * {@code 404}, the same as a missing file.
+     *
+     * <p>The files form an ordinary route: middleware, CORS, and default route options
+     * such as {@link #apiKey(Predicate)} apply. Pass {@link Auth#none()} to serve them
+     * without authentication. More specific routes under the same prefix take precedence.
+     *
+     * @param prefix    the URL prefix, such as {@code /assets}, or {@code /} for the root
+     * @param directory an existing directory; it is resolved to its real path now
+     * @param options   route options, as for {@link #get(String, Handler, RouteOption...)}
+     * @throws IllegalArgumentException if the prefix is invalid or the directory does not exist
+     */
+    public Volt staticFiles(String prefix, Path directory, RouteOption... options) {
+        PathPattern pattern = PathPattern.compile(prefix);
+        if (pattern.wildcard() || prefix.indexOf('{') >= 0 || prefix.indexOf('}') >= 0) {
+            throw new IllegalArgumentException("static files prefix must not contain a wildcard or parameter");
+        }
+        if (prefix.length() > 1 && prefix.endsWith("/")) {
+            throw new IllegalArgumentException("static files prefix must not end with '/'");
+        }
+        var handler = new StaticFiles(directory);
+        return get(prefix.equals("/") ? "/*" : prefix + "/*", handler, options);
     }
 
     public Volt path(String prefix, Consumer<RouteGroup> routes) {

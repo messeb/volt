@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `Volt.staticFiles(prefix, directory, options...)` serves files from a
+  directory for `GET` and `HEAD`, streams them, sets `Content-Type`,
+  `X-Content-Type-Options: nosniff`, and `Last-Modified`, answers
+  `If-Modified-Since` with `304`, and serves `index.html` for directories.
+  Traversal in any encoding, dotfiles, and symbolic links that leave the
+  directory answer `404`.
+
 ## [1.1.0] - 2026-12-06
 
 ### Added

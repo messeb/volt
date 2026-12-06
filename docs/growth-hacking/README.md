@@ -12,6 +12,66 @@ agent generating code for Volt, or a maintainer choosing what to work on next.
 
 Most recent first. Each entry says what changed and what it taught.
 
+### 2026-12-06: static file serving (growth loop, first run of the skill)
+
+Issue [#43](https://github.com/messeb/volt/issues/43). First pass of the
+`growth-loop` skill ([#42](https://github.com/messeb/volt/pull/42)).
+
+- **Research (read 2026-12-06).** Candidates are the features users reach for
+  in their first week, checked against what comparable frameworks ship:
+  - Static files are the one middleware Express still builds in
+    ([express.static](https://expressjs.com/en/starter/static-files.html)).
+    Javalin 7 (released 2026-02-22,
+    [announcement](https://javalin.io/news/javalin-7.0.0-stable.html)) configures
+    them with `config.staticFiles.add`
+    ([docs](https://javalin.io/documentation)). Jooby has `assets(...)`
+    ([1.x Javadoc](https://www.javadoc.io/static/org.jooby/jooby/1.1.0/org/jooby/Jooby.html);
+    4.x API *unverified*). Helidon SE 4 lists static content among its WebServer
+    features ([InfoQ](https://www.infoq.com/articles/helidon-4-adopts-virtual-threads)).
+    Vert.x has `StaticHandler`
+    ([5.0.12 API](https://vertx.io/docs/5.0.12/apidocs/io/vertx/ext/web/handler/StaticHandler.html)).
+  - Hand-written file handlers are where path bugs come from. Vert.x's
+    StaticHandler had a Windows traversal bug
+    ([CVE-2019-17640](https://advisories.gitlab.com/pkg/maven/io.vertx/vertx-web/CVE-2019-17640)),
+    a classpath exfiltration bug
+    ([CVE-2023-24815](https://nvd.nist.gov/vuln/detail/CVE-2023-24815)), and a
+    cache denial bug ([CVE-2026-1002](https://access.redhat.com/security/cve/cve-2026-1002)).
+  - Rate limiting: Ktor ships a `RateLimit` plugin
+    ([Ktor 3.6.2 docs](https://ktor.io/docs/server-rate-limit.html)). Javalin
+    only had a small util class (3.7.0, 2020,
+    [news](https://javalin.io/news/2020/01/01/javalin-3.7.0-released.html)). For
+    Express it is a third-party package (`express-rate-limit`); source not
+    re-read, *unverified*.
+  - Request IDs: Ktor `CallId`
+    ([API](https://api.ktor.io/ktor-server/ktor-server-plugins/ktor-server-call-id/io.ktor.server.plugins.callid/-call-id.html)).
+  - Health checks: Helidon (`/health`, 204 when up,
+    [guide](https://helidon.io/docs/v4/se/guides/health)) and Jooby metrics
+    (`/sys/healthCheck`, [docs](https://jooby.io/modules/metrics)).
+  - Compression: Ktor `Compression` (same Ktor docs); Express needs a package.
+- **ICE.** Static files 8 x 8 x 6 = **384**; request IDs 5 x 6 x 8 = 240;
+  rate limiting 6 x 6 x 6 = 216 (needs a client key, which is personal data
+  under section 12, and per-process state); health check 4 x 6 x 9 = 216 (it is
+  already one line of routing); compression 5 x 6 x 6 = 180; server-sent events
+  5 x 5 x 5 = 125. Static files won: it is the one feature every reviewed
+  competitor and Express itself ship, it makes the "Express-like" claim
+  concrete, and it gives "secure defaults" a showcase. Request IDs were the
+  runner-up: cheap, but nobody's first-week blocker.
+- **Shipped.** `Volt.staticFiles(prefix, directory, options...)`. It streams
+  files, sets `Content-Type`, `X-Content-Type-Options: nosniff`, and
+  `Last-Modified`, answers `If-Modified-Since` with `304`, and serves
+  `index.html` for directories. It has no listings and no redirects (a
+  directory redirect is a classic open-redirect source). Traversal in any
+  encoding, dotfiles, and symlinks that leave the root all answer `404`. Files
+  are an ordinary route, so a default `apiKey` protects them unless the route
+  passes `Auth.none()`.
+- **What it taught.** Responses were byte arrays only. Serving files needed a
+  streamed body, which `Context` now has internally. The same path can later
+  back a public `ctx.file(...)` like Express `res.sendFile`.
+- **Version.** New public API, backward compatible: minor, 1.2.0.
+- **Next.** Request IDs (runner-up). Then classpath resources for
+  `staticFiles`, so a single jar can carry its UI. Idea 3 (one "Limits"
+  section) stays next on the docs track.
+
 ### 2026-12-06: built-in request logging (feature, not in the ICE list)
 
 Issue [#34](https://github.com/messeb/volt/issues/34).
@@ -177,6 +237,15 @@ the source was read.
 | **Vert.x** | Reactive toolkit; underlies Quarkus 4. | About 14.6k stars per [InfoWorld](https://www.infoworld.com/article/4066620/the-best-java-microframeworks-to-learn-now.html), article about 416 days old; *stale*. | Asynchronous style. Volt's blocking-on-virtual-threads model is the explicit alternative. |
 | **Ktor** | Kotlin-first asynchronous framework; 3.6.0 dated 2026-09-18 ([JetBrains](https://blog.jetbrains.com/ktor/2026/09/18/ktor-3-6-0-is-now-available/)). | Stars *unverified*. | Kotlin. Useful as an API-philosophy reference only. |
 
+**First-week features (read 2026-12-06).** Static files are built into Express
+and every reviewed Java framework (Javalin `config.staticFiles`, Jooby
+`assets`, Helidon static content, Vert.x `StaticHandler`); Volt adds them in the next
+minor release. Ktor ships `RateLimit`, `CallId`, and `Compression` plugins
+([docs](https://ktor.io/docs/server-rate-limit.html)). Helidon and Jooby expose
+health endpoints. Vert.x's `StaticHandler` CVE history (2019, 2023, 2026) shows
+file serving is where small frameworks get hurt, so Volt's traversal tests are a
+trust asset. Sources are in the 2026-12-06 Progress entry.
+
 **Reading of the market.** "Leading Express-like framework in Java" is a crowded
 claim, and Volt will not win it on size or stars. The winnable position is the
 combination no reviewed competitor offers: zero runtime dependencies, auth and
@@ -298,6 +367,12 @@ judgement, not measurements.
 | 8 | Java community post with a real service | 6 | 4 | 8 | 192 | Needs a real case study first; do not launch on an empty example. |
 | 9 | Jackson-backed `JsonCodec` adapter as a contributor entry point | 4 | 7 | 6 | 168 | Lets contributors add value without touching the core. |
 | 10 | Clean-room startup and footprint benchmark | 5 | 4 | 6 | 120 | Only useful once the size target is met or the claim is dropped. |
+| 11 | Static file serving (`express.static` equivalent) | 8 | 8 | 6 | 384 | Every reviewed competitor ships it; makes the Express-like claim concrete. **Done** ([#43](https://github.com/messeb/volt/issues/43)). |
+| 12 | Request IDs (read or generate, expose on `Context`, add to `RequestLog`) | 5 | 6 | 8 | 240 | Ktor `CallId`; helps support and log correlation. Runner-up 2026-12-06. |
+| 13 | Built-in rate limiting | 6 | 6 | 6 | 216 | Ktor ships one; README names the gap. Client key is personal data (section 12). |
+| 14 | Health-check helper | 4 | 6 | 9 | 216 | Helidon and Jooby have one, but in Volt it is one route already. |
+| 15 | Response compression (gzip) | 5 | 6 | 6 | 180 | Ktor plugin; usually done by the proxy in front. |
+| 16 | Server-sent events | 5 | 5 | 5 | 125 | Needs a streamed response API first. |
 
 **Not recommended:** paid stars, purchased reviews, astroturfed Reddit or Hacker
 News posts, and "trending" manipulation. These are deceptive, and they undermine
