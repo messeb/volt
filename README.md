@@ -36,6 +36,8 @@ Volt.create()
 - **Cookies** — read request cookies and set or clear response cookies, with
   `HttpOnly`, `SameSite=Lax`, and `Path=/` by default and attribute injection
   refused.
+- **ETags** — weak `ETag`s on dynamic `GET` responses and `304 Not Modified`
+  for a matching `If-None-Match`, opt-in with one call.
 - **Request logging** — one line per request, with no query strings, headers,
   or client addresses in it.
 - **Request IDs** — read a safe `X-Request-Id` or generate one, return it on
@@ -419,6 +421,35 @@ and `Cookie.toString()` name the cookie but never contain its value. Cookies
 are not signed or encrypted: store an opaque session ID, not data you trust.
 Like other headers, a cookie set before an exception is dropped from the error
 response.
+
+## ETags and 304 Not Modified
+
+```java
+Volt.port(8080)
+    .etags()
+    .get("/api/items", ctx -> ctx.json(items()))
+    .get("/api/config", ctx -> ctx.header("ETag", "\"v" + configVersion() + "\"")
+        .json(config()))
+    .start();
+```
+
+`etags()` adds a weak `ETag` to `200` responses to `GET` and `HEAD` whose body
+is held in memory (`text`, `html`, `json`, `bytes`, `empty`), like Express's
+default `etag` setting. When the request's `If-None-Match` matches, Volt sends
+`304 Not Modified` without the body, so a client that polls an unchanged
+resource gets a few hundred bytes instead of the whole payload. The handler
+still runs: ETags save bandwidth, not work.
+
+The tag is `W/"<length>-<hash>"`, built from the body's length and the first
+128 bits of its SHA-256 digest, so it reveals nothing the body does not. A
+handler that sets its own valid `ETag`, such as a version number, keeps it, no
+hash is computed, and that tag is compared instead. Comparison is weak, as RFC
+9110 requires for `If-None-Match`; `*` and comma-separated lists work, and a
+malformed `If-None-Match` never matches and never fails the request. A `304`
+keeps the other headers (`Cache-Control`, `Set-Cookie`, request IDs, security
+headers) and drops `Content-Type`. Static files and class path resources keep
+their `Last-Modified` handling, and errors, redirects, other statuses, and other
+methods are left alone. ETags are off by default.
 
 ## Request IDs
 

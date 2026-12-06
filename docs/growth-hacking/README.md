@@ -12,6 +12,61 @@ agent generating code for Volt, or a maintainer choosing what to work on next.
 
 Most recent first. Each entry says what changed and what it taught.
 
+### 2026-12-06: ETags and 304 for dynamic responses (growth loop, sixth run)
+
+Issue [#72](https://github.com/messeb/volt/issues/72). Sixth pass of the
+`growth-loop` skill, started by the scheduled job with the prompt "Do next
+feature"; phase 0 found no open PR and nothing unreleased (only the docs commit
+recording 1.6.0 since `v1.6.0`).
+
+- **Research (read 2026-12-06).** Search results only; no primary page was
+  fetched, so the Express and Javalin claims rest on snippets:
+  - Express: the `etag` app setting takes `true`, `false`, `'weak'`,
+    `'strong'`, or a function; weak ETags are on by default and a matching
+    `If-None-Match` gets `304` through the `fresh` check (community answers
+    describing Express 4; the 5.x default is still *unverified*).
+  - Ktor: the `ConditionalHeaders` plugin answers `304` (or `412`) from
+    `ETag` and `Last-Modified` versions the application supplies through
+    `EntityTagVersion` and `LastModifiedVersion`; static files get
+    `Last-Modified` automatically
+    ([Ktor docs](https://ktor.io/docs/server-conditional-headers.html)).
+  - Javalin: no ETag setting found for dynamic responses (*unverified*; only
+    2019 Slack threads came up). It has server-sent events (`SseClient` in the
+    [6.1.1 Javadoc](https://javadoc.io/static/io.javalin/javalin/6.1.1/io/javalin/http/sse/SseClient.html))
+    and multipart uploads (`UploadedFile` in the
+    [6.1.1 Javadoc](https://javadoc.io/static/io.javalin/javalin/6.1.1/io/javalin/http/UploadedFile.html)).
+  - Volt answered conditional requests only for static files
+    (`If-Modified-Since`); a polled JSON endpoint resent its whole body.
+- **ICE.** ETags 5 x 7 x 8 = **280** (rescored from 168: the buffered response
+  body and the `304` path already existed, and Ktor confirmed the demand);
+  compression 180; health check 162; server-sent events 125; multipart uploads
+  6 x 6 x 3 = 108; signed cookies 100; rate limiting still **needs
+  maintainer**. The docs ideas (3: 405, 4: 384) were skipped again because the
+  run asked for a feature. ETags won: they are an Express default, they help
+  the polling clients that small internal services usually have, and they fit
+  in one opt-in call with no new type. Compression stayed the runner-up for the
+  same reason as before: a proxy usually does it.
+- **Shipped.** `Volt.etags()`, off by default. `200` in-memory responses to
+  `GET` and `HEAD` get `ETag: W/"<length>-<hash>"` (first 128 bits of
+  SHA-256, base64url), and a matching `If-None-Match` turns them into `304`
+  without body or `Content-Type`, keeping `Cache-Control`, `Set-Cookie`,
+  request IDs, and security headers. A valid handler-set `ETag` is kept and
+  compared instead. Comparison is weak, `*` and lists work, and the
+  `If-None-Match` parser is strict: one malformed element makes the whole field
+  non-matching instead of guessing. Static files, errors, redirects, other
+  statuses, and other methods are untouched.
+- **What it taught.** The cheap mutation check paid off: the first test set
+  missed a lax list parser (it skipped one junk character between tags), so a
+  test with `"x";<tag>` was added. Express's `fresh` splits on commas, which
+  breaks on tags that contain commas; a small scanner per RFC 9110 was not more
+  code than the split.
+- **Version.** New public API, backward compatible: minor, 1.7.0.
+- **Next.** The docs track is now overdue for a sixth run: idea 3 ("Limits"
+  section) and idea 4 (`llms.txt` and a user `SKILL.md`). Feature candidates
+  left: compression (180), server-sent events (125, needs a streamed response
+  API), multipart uploads (108, large parser surface); rate limiting still
+  waits for section 15, question 9.
+
 ### 2026-12-06: cookies with secure defaults (growth loop, fifth run)
 
 Issue [#67](https://github.com/messeb/volt/issues/67). Fifth pass of the
@@ -588,7 +643,8 @@ Security writes `nosniff` and `X-Frame-Options: DENY` by default, and Javalin
 bundles a `GlobalHeadersPlugin`; Volt has `securityHeaders()` from 1.5.0.
 Express (`res.cookie`), Javalin (`ctx.cookie`), and Jooby (`setResponseCookie`,
 `SameSite=None` requires `Secure`) have cookie helpers; Volt has them from 1.6.0
-with `HttpOnly` on by default.
+with `HttpOnly` on by default. Express sets weak ETags by default and Ktor has
+`ConditionalHeaders`; Volt has opt-in `etags()` for dynamic responses from 1.7.0.
 Vert.x's `StaticHandler` CVE history (2019, 2023, 2026) shows
 file serving is where small frameworks get hurt, so Volt's traversal tests are a
 trust asset. Sources are in the 2026-12-06 Progress entry.
@@ -723,8 +779,9 @@ judgement, not measurements.
 | 17 | Classpath resources for `staticFiles` | 5 | 7 | 6 | 210 | One jar can carry its UI; Javalin (`Location.CLASSPATH`) and Jooby (`AssetSource`, class path root refused) serve from the class path. **Done** ([#57](https://github.com/messeb/volt/issues/57)) as `staticResources`. |
 | 18 | Security headers on every response (`helmet()` equivalent) | 6 | 7 | 8 | 336 | Express `helmet`, Spring Security defaults, Javalin `GlobalHeadersPlugin`; makes "secure defaults" one line and survives error responses. **Done** ([#62](https://github.com/messeb/volt/issues/62)). |
 | 19 | Cookies: read, set, clear, with `HttpOnly` and `SameSite=Lax` by default | 7 | 8 | 8 | 448 | Express `res.cookie`, Javalin `ctx.cookie`, Jooby `setResponseCookie`; hand-built `Set-Cookie` invites attribute injection. **Done** ([#67](https://github.com/messeb/volt/issues/67)). |
-| 20 | ETag for dynamic responses | 4 | 6 | 7 | 168 | Express sets a weak ETag by default (*unverified* for 5.x); saves bandwidth for polling clients. |
+| 20 | ETag for dynamic responses | 5 | 7 | 8 | 280 | Express sets a weak ETag by default (*unverified* for 5.x), Ktor `ConditionalHeaders`; saves bandwidth for polling clients. Rescored 2026-12-06 (sixth run). **Done** ([#72](https://github.com/messeb/volt/issues/72)) as opt-in `etags()`. |
 | 21 | Signed cookies or sessions | 5 | 5 | 4 | 100 | Express `cookie-parser` secrets, Jooby sessions; needs key handling and rotation, so a larger scope. |
+| 22 | Multipart form uploads | 6 | 6 | 3 | 108 | Javalin `UploadedFile`, Express via `multer`; a hostile-input parser with size, count, and temp-file limits, so a large surface. |
 
 **Not recommended:** paid stars, purchased reviews, astroturfed Reddit or Hacker
 News posts, and "trending" manipulation. These are deceptive, and they undermine

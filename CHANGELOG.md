@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `Volt.etags()` adds a weak `ETag` (`W/"<length>-<hash>"`, from SHA-256 of the
+  body) to `200` in-memory responses to `GET` and `HEAD`, and answers a matching
+  `If-None-Match` with `304 Not Modified` and no body. A valid `ETag` set by the
+  handler is kept and compared instead. Comparison is weak, `*` and lists are
+  supported, and a malformed `If-None-Match` never matches. Off by default;
+  static files, errors, and other methods are not changed.
+
 ## [1.6.0] - 2026-12-06
 
 ### Added

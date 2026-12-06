@@ -578,6 +578,36 @@ public final class Context {
         }
     }
 
+    /**
+     * For {@link Volt#etags()}: tags a {@code 200} in-memory response to {@code GET} or
+     * {@code HEAD} and turns it into {@code 304} when {@code If-None-Match} matches.
+     */
+    void applyEtag() {
+        if (committed || !responseSelected || status != 200
+                || responseFile != null || responseResource != null) {
+            return;
+        }
+        String requestMethod = method();
+        if (!requestMethod.equals("GET") && !requestMethod.equals("HEAD")) {
+            return;
+        }
+        List<String> existing = responseHeaders.get("ETag");
+        String tag;
+        if (existing == null || existing.isEmpty()) {
+            tag = ETags.weak(responseBody);
+            responseHeaders.set("ETag", tag);
+        } else if (existing.size() == 1 && ETags.valid(existing.get(0))) {
+            tag = existing.get(0);
+        } else {
+            return;
+        }
+        if (ETags.noneMatchHits(exchange.getRequestHeaders().get("If-None-Match"), tag)) {
+            status = 304;
+            responseBody = EMPTY;
+            responseHeaders.remove("Content-Type");
+        }
+    }
+
     void securityHeaders(List<Map.Entry<String, String>> headers) {
         securityHeaders = Objects.requireNonNull(headers, "headers");
     }
