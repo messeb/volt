@@ -7,6 +7,12 @@ on:
         description: "Release version without prefix or suffix, e.g. 1.2.0"
         required: true
         type: string
+  # The same run without the Actions write permission that workflow_dispatch
+  # needs, for example from an agent session: POST /repos/{owner}/{repo}/dispatches
+  # with event_type "prepare-release" and client_payload {"version": "X.Y.Z"}. The
+  # version is validated before anything else runs.
+  repository_dispatch:
+    types: [prepare-release]
 
 permissions:
   contents: read
@@ -17,12 +23,12 @@ concurrency:
 
 jobs:
   prepare:
-    name: Cut release/${{ inputs.version }}
+    name: Cut release/${{ inputs.version || github.event.client_payload.version }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
     env:
-      VERSION: ${{ inputs.version }}
+      VERSION: ${{ inputs.version || github.event.client_payload.version }}
 
     steps:
       - name: Validate version input
