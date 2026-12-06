@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `Volt.requestLog()` logs one line per request (`GET /users/42 200 3 ms`)
+  through the `System.Logger` named `net.messeb.volt.RequestLog`, and
+  `Volt.requestLog(sink)` hands each `RequestLog` entry (method, path, status,
+  duration) to application code. Entries are recorded after the response is
+  written, so they cover routing errors, mapped errors, and requests rejected
+  before middleware runs. They never contain query strings, headers, or client
+  addresses, and paths stay percent-encoded.
+
 ## [1.0.1] - 2026-12-06
 
 ### Added

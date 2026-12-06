@@ -33,6 +33,8 @@ Volt.create()
 - **CORS and exception mapping** — declarative policies and typed
   `HttpException` subclasses that map to the right status.
 - **Middleware** — before and after filters, scoped to routes or groups.
+- **Request logging** — one line per request, with no query strings, headers,
+  or client addresses in it.
 - **Virtual threads** — a blocking programming model on JDK 21 virtual
   threads; no async API is exposed.
 - **Testable without a socket** — `VoltTest` drives handlers in memory.
@@ -292,6 +294,37 @@ failure. Required request IDs or security headers should therefore be restored
 by an exception mapper or matching `after` middleware. Configured CORS headers
 are reapplied separately to error responses.
 
+## Request logging
+
+```java
+Volt.port(8080)
+    .requestLog()
+    .get("/users/{id}", ctx -> ctx.json(repo.find(ctx.path("id"))))
+    .start();
+```
+
+`requestLog()` writes one line per request, such as `GET /users/42 200 3 ms`,
+to the `System.Logger` named `net.messeb.volt.RequestLog` at level `INFO`. By
+default that is `java.util.logging`, and any logging library with a
+`System.Logger` bridge picks it up. To handle entries yourself, pass a sink:
+
+```java
+Volt.port(8080)
+    .requestLog(entry -> metrics.record(entry.method(), entry.status(), entry.duration()));
+```
+
+Each `RequestLog` carries the method, the path, the final status, and the
+duration. It is recorded after the response is written, so it covers every
+request, including `404`, `405`, `413`, `431`, mapped errors, authentication
+failures, and middleware that answers early. The sink runs on the request's
+virtual thread and must be thread-safe; if it throws, Volt logs the failure and
+the response is unaffected.
+
+An entry leaves out the query string, which can carry credentials such as
+`Auth.query` keys, all headers, and the client IP address, which is personal
+data. The path stays percent-encoded, so a request cannot forge line breaks in
+the log, and paths longer than 512 characters are shortened.
+
 ## Tests
 
 `VoltTest` dispatches through the real router and `Context` with an in-memory
@@ -338,8 +371,8 @@ requested grace period.
 
 ## Current scope
 
-This snapshot does not yet provide built-in rate limiting, request logging,
-metrics, TLS configuration, or a packaged Jackson adapter. Middleware hooks and
+This snapshot does not yet provide built-in rate limiting, metrics, TLS
+configuration, or a packaged Jackson adapter. Middleware hooks and
 `JsonCodec` allow applications to supply those concerns without changing the
 core. PRD startup, heap, throughput, and sub-50-KB jar figures remain targets,
 not verified guarantees; the current core jar is above the proposed size target.
