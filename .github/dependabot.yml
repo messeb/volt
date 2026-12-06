@@ -1,12 +1,13 @@
 version: 2
 updates:
-  # At most three open pull requests: Maven minor/patch, Maven major,
-  # and CI actions. Review assignment comes from CODEOWNERS.
+  # At most two open pull requests, one per ecosystem: a single Maven PR
+  # (minor/patch and major updates share the limit) and a single CI actions PR.
+  # Review assignment comes from CODEOWNERS.
   - package-ecosystem: "maven"
     directory: "/"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 1
     labels:
       - "dependencies"
       - "automated"
