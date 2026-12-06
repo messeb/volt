@@ -4,9 +4,12 @@ import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.net.URL;
+import java.net.URLConnection;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
@@ -39,6 +42,7 @@ public final class Context {
     private int status = 200;
     private byte[] responseBody;
     private Path responseFile;
+    private URL responseResource;
     private boolean responseSelected;
     private boolean committed;
     private String requestIdHeader;
@@ -342,12 +346,22 @@ public final class Context {
         return this;
     }
 
+    /** Selects a class path resource as the response body; it is streamed when the response is written. */
+    Context resource(URL resource, String contentType) {
+        Objects.requireNonNull(resource, "resource");
+        validateHeader("Content-Type", contentType);
+        response(EMPTY, contentType);
+        responseResource = resource;
+        return this;
+    }
+
     void resetResponse() {
         ensureMutable();
         status = 200;
         responseHeaders.clear();
         responseBody = null;
         responseFile = null;
+        responseResource = null;
         responseSelected = false;
     }
 
@@ -370,6 +384,10 @@ public final class Context {
         boolean head = method().equalsIgnoreCase("HEAD");
         if (responseFile != null && !bodyForbidden) {
             commitFile(head);
+            return;
+        }
+        if (responseResource != null && !bodyForbidden) {
+            commitResource(head);
             return;
         }
         try {
@@ -416,6 +434,44 @@ public final class Context {
                     }
                     output.write(buffer.array(), 0, read);
                     remaining -= read;
+                }
+            }
+        } finally {
+            exchange.close();
+        }
+    }
+
+    private void commitResource(boolean head) throws IOException {
+        try {
+            URLConnection connection = responseResource.openConnection();
+            try (InputStream input = connection.getInputStream()) {
+                // A jar entry normally knows its size; without one the body is sent chunked.
+                long length = connection.getContentLengthLong();
+                Headers target = exchange.getResponseHeaders();
+                target.putAll(responseHeaders);
+                applyRequestId(target);
+                if (length >= 0) {
+                    target.set("Content-Length", Long.toString(length));
+                } else {
+                    target.remove("Content-Length");
+                }
+                committed = true;
+                exchange.sendResponseHeaders(status, head || length == 0 ? -1 : Math.max(length, 0));
+                if (!head && length != 0) {
+                    OutputStream output = exchange.getResponseBody();
+                    byte[] buffer = new byte[FILE_BUFFER_SIZE];
+                    long remaining = length < 0 ? Long.MAX_VALUE : length;
+                    while (remaining > 0) {
+                        int read = input.read(buffer, 0, (int) Math.min(buffer.length, remaining));
+                        if (read < 0) {
+                            if (length >= 0) {
+                                throw new IOException("resource became shorter while it was being sent");
+                            }
+                            break;
+                        }
+                        output.write(buffer, 0, read);
+                        remaining -= read;
+                    }
                 }
             }
         } finally {

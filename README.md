@@ -37,8 +37,8 @@ Volt.create()
   or client addresses in it.
 - **Request IDs** — read a safe `X-Request-Id` or generate one, return it on
   every response, and end each request log line with it.
-- **Static files** — serve a directory like `express.static`, with traversal,
-  dotfile, and symlink escapes refused.
+- **Static files** — serve a directory like `express.static`, or resources
+  packed in your jar, with traversal, dotfile, and symlink escapes refused.
 - **Virtual threads** — a blocking programming model on JDK 21 virtual
   threads; no async API is exposed.
 - **Testable without a socket** — `VoltTest` drives handlers in memory.
@@ -325,6 +325,28 @@ The files form an ordinary route, so middleware, CORS, and default route
 options apply. With an app-wide `apiKey` or `bearerAuth`, files need the key
 too, unless you pass `Auth.none()` as above. A more specific route under the
 same prefix, such as `/api/health` next to `staticFiles("/", ...)`, wins.
+
+### From the class path
+
+```java
+Volt.port(8080)
+    .staticResources("/", "public", Auth.none())
+    .start();
+```
+
+`staticResources(prefix, root)` serves the resources below `root` on the class
+path, so a single jar can carry its web UI: put the files in
+`src/main/resources/public` and `/app.js` answers with `public/app.js`, from
+`target/classes` during development and from inside the jar in production. It
+behaves like `staticFiles`: the same headers, `304` handling, `index.html` for
+directories, no listings, and `404` for everything it refuses. `Last-Modified`
+is sent when the jar entry or file records a time.
+
+The root must be a resource directory such as `public` or `static/web`; the
+class path root itself is refused, because it holds your classes and
+configuration. Resources come from the current thread's context class loader;
+pass a `ClassLoader` as the third argument to use another one. Only resources in
+directories and jar files are served.
 
 ## Request logging
 

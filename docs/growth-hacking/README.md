@@ -12,6 +12,66 @@ agent generating code for Volt, or a maintainer choosing what to work on next.
 
 Most recent first. Each entry says what changed and what it taught.
 
+### 2026-12-06: static resources from the class path (growth loop, third run)
+
+Issue [#57](https://github.com/messeb/volt/issues/57). Third pass of the
+`growth-loop` skill, started by the scheduled job; phase 0 found no open PR and
+nothing unreleased (only the docs commit recording 1.3.0 since `v1.3.0`).
+
+- **Research (read 2026-12-06).** Search results and Javadoc pages; the
+  current Javalin static-files guide page did not come up, so its details rest
+  on the Javadoc and Javalin's own AI page:
+  - Class path static files: Javalin's `Location.CLASSPATH` is documented as
+    "static resources are available in the classpath (jar)"
+    ([6.0.0 Javadoc](https://javadoc.io/static/io.javalin/javalin/6.0.0/io/javalin/http/staticfiles/Location.html)),
+    used as `config.staticFiles.add("/public", Location.CLASSPATH)`
+    ([javalin.io/ai](https://javalin.io/ai)). Jooby's
+    `AssetSource.create(ClassLoader, String)` serves class path files and
+    "for security reasons root of classpath/ is disallowed"
+    ([3.0.4 Javadoc](https://www.javadoc.io/static/io.jooby/jooby/3.0.4/io.jooby/io/jooby/handler/AssetSource.html);
+    4.x *unverified*). Vert.x's class path exfiltration bug
+    ([CVE-2023-24815](https://nvd.nist.gov/vuln/detail/CVE-2023-24815), previous
+    entry) shows what happens without that rule.
+  - Health checks: Helidon SE 4 puts them under `/observe/health` with a
+    separate `helidon-webserver-observe-health` artifact and built-in deadlock,
+    disk, and heap checks
+    ([Helidon SE health guide](https://helidon.io/docs/v4/se/guides/health)).
+  - Body limits: Express's `express.json()` defaults to a 100 kB limit and
+    answers `413` (secondary sources only, for example
+    [fast.io](https://fast.io/resources/express-body-parser-limit/);
+    *unverified* against the body-parser README). Volt already bounds bodies
+    and answers `413`, so this is no gap.
+  - Unchanged: rate limiting (Ktor, Jooby), compression (Ktor), server-sent
+    events (needs a streamed response API).
+- **ICE.** Class path resources 5 x 7 x 6 = **210** (confidence up from 6: two
+  competitors confirmed, and the token-free path is a single release jar that
+  could not carry its own UI); rate limiting 6 x 6 x 6 = 216 but **needs
+  maintainer** (see section 15, question 9), so it was skipped; health check
+  rescored 3 x 6 x 9 = 162 (in Volt it is one `get` already, and Helidon's
+  value is the built-in checks, which are out of scope); compression
+  5 x 6 x 6 = 180; server-sent events 5 x 5 x 5 = 125. Class path resources
+  won: it completes the static-files story from 1.2.0, fits the single-jar
+  distribution, and lets Volt show Jooby's "no class path root" rule as a
+  secure default. Compression was the runner-up: proxies usually do it, and it
+  touches every response.
+- **Shipped.** `Volt.staticResources(prefix, root, options...)` and an
+  overload with a `ClassLoader`. Resources come from class path directories
+  (through the same real-path and dotfile checks as `staticFiles`) and from
+  jars (streamed from the entry, `Content-Length` from its size,
+  `Last-Modified` from its time). The class path root, dot segments, and
+  unknown URL schemes are refused; requests use the `staticFiles` `404` rules.
+- **What it taught.** A class path lookup cannot tell a missing directory from
+  one that a jar records without a directory entry, so a directory request
+  tries `index.html` below it rather than asking whether it is a directory.
+  The root check at registration also hid the root validation from the tests
+  when only jars were used, because a jar has no resource named `""`; the test
+  now uses a class path directory too.
+- **Version.** New public API, backward compatible: minor, 1.4.0.
+- **Next.** Answer section 15, question 9 (rate limiting). Without an answer,
+  the docs track is overdue: idea 3 ("Limits" section) and idea 4
+  (`llms.txt` and a user `SKILL.md`) before another feature, because downloads
+  still show no external use.
+
 ### 2026-12-06: request IDs (growth loop, second run)
 
 Issue [#52](https://github.com/messeb/volt/issues/52). Second pass of the
@@ -343,7 +403,10 @@ and every reviewed Java framework (Javalin `config.staticFiles`, Jooby
 1.2.0. Ktor ships `RateLimit`, `CallId`, and `Compression` plugins
 ([docs](https://ktor.io/docs/server-rate-limit.html)). Helidon and Jooby expose
 health endpoints. Jooby 4.4.0 also lists a `RateLimitHandler`, and APISIX and
-Ktor return request IDs (Volt has them from 1.3.0). Vert.x's `StaticHandler` CVE history (2019, 2023, 2026) shows
+Ktor return request IDs (Volt has them from 1.3.0). Javalin
+(`Location.CLASSPATH`) and Jooby (`AssetSource`, which refuses the class path
+root) serve files from the class path; Volt does from 1.4.0
+(`staticResources`). Vert.x's `StaticHandler` CVE history (2019, 2023, 2026) shows
 file serving is where small frameworks get hurt, so Volt's traversal tests are a
 trust asset. Sources are in the 2026-12-06 Progress entry.
 
@@ -470,11 +533,11 @@ judgement, not measurements.
 | 10 | Clean-room startup and footprint benchmark | 5 | 4 | 6 | 120 | Only useful once the size target is met or the claim is dropped. |
 | 11 | Static file serving (`express.static` equivalent) | 8 | 8 | 6 | 384 | Every reviewed competitor ships it; makes the Express-like claim concrete. **Done** ([#43](https://github.com/messeb/volt/issues/43)). |
 | 12 | Request IDs (read or generate, expose on `Context`, add to `RequestLog`) | 5 | 6 | 8 | 240 | Ktor `CallId`, APISIX `request-id`; helps support and log correlation. **Done** ([#52](https://github.com/messeb/volt/issues/52)); custom log sinks need a `RequestLog` change (maintainer). |
-| 13 | Built-in rate limiting | 6 | 6 | 6 | 216 | Ktor and Jooby (`RateLimitHandler`, 4.4.0) ship one; README names the gap. Client key is personal data (section 12). Runner-up 2026-12-06 (second run). |
-| 14 | Health-check helper | 4 | 6 | 9 | 216 | Helidon and Jooby have one, but in Volt it is one route already. |
+| 13 | Built-in rate limiting | 6 | 6 | 6 | 216 | Ktor and Jooby (`RateLimitHandler`, 4.4.0) ship one; README names the gap. Client key is personal data (section 12). **Needs maintainer** (section 15, question 9). |
+| 14 | Health-check helper | 3 | 6 | 9 | 162 | Helidon (`/observe/health`) and Jooby have one, but in Volt it is one route already; rescored 2026-12-06 (third run). |
 | 15 | Response compression (gzip) | 5 | 6 | 6 | 180 | Ktor plugin; usually done by the proxy in front. |
 | 16 | Server-sent events | 5 | 5 | 5 | 125 | Needs a streamed response API first. |
-| 17 | Classpath resources for `staticFiles` | 5 | 6 | 6 | 180 | One jar can carry its UI; Javalin and Vert.x serve from the classpath. |
+| 17 | Classpath resources for `staticFiles` | 5 | 7 | 6 | 210 | One jar can carry its UI; Javalin (`Location.CLASSPATH`) and Jooby (`AssetSource`, class path root refused) serve from the class path. **Done** ([#57](https://github.com/messeb/volt/issues/57)) as `staticResources`. |
 
 **Not recommended:** paid stars, purchased reviews, astroturfed Reddit or Hacker
 News posts, and "trending" manipulation. These are deceptive, and they undermine
@@ -567,6 +630,10 @@ this draft. Confirm before acting.
    changes?
 8. **Docs hosting.** Where do the docs live? Agent-fetch measurement needs
    access logs from the host.
+9. **Rate limiting.** Is an in-memory, per-instance limiter acceptable, keyed
+   by something the application chooses (for example an API key or account
+   rather than the client IP, which is personal data under section 12)? Two
+   growth-loop runs ranked it near the top and skipped it for this decision.
 
 ## 16. Sources
 
