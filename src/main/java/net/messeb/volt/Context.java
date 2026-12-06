@@ -403,6 +403,87 @@ public final class Context {
         return response(EMPTY, null);
     }
 
+    /**
+     * Sets {@code Content-Disposition: attachment}, so a browser downloads the response
+     * body instead of displaying it. The content type is left as the response sets it.
+     *
+     * @throws IllegalStateException if the response is already committed
+     */
+    public Context attachment() {
+        ensureMutable();
+        responseHeaders.set("Content-Disposition", "attachment");
+        return this;
+    }
+
+    /**
+     * Sets {@code Content-Disposition: attachment} with a suggested file name, so a
+     * browser downloads the response body under that name. Only the part after the last
+     * {@code /} or {@code \} is used. A name of printable ASCII without {@code "},
+     * {@code \}, or {@code %} is sent as {@code filename="..."}; any other name is sent
+     * as an ASCII fallback, with {@code _} for each other character, plus a UTF-8
+     * {@code filename*} (RFC 6266, RFC 8187). The content type is left as the response
+     * sets it.
+     *
+     * @throws IllegalArgumentException if the name contains control characters,
+     *     bidirectional controls (which can disguise an extension), or malformed
+     *     UTF-16, is blank, {@code .} or {@code ..} after removing directories,
+     *     or is longer than 255 UTF-8 bytes
+     * @throws IllegalStateException if the response is already committed
+     */
+    public Context attachment(String filename) {
+        String value = contentDisposition(Objects.requireNonNull(filename, "filename"));
+        ensureMutable();
+        responseHeaders.set("Content-Disposition", value);
+        return this;
+    }
+
+    static String contentDisposition(String filename) {
+        for (int index = 0; index < filename.length(); index++) {
+            char character = filename.charAt(index);
+            if (character < 0x20 || character >= 0x7f && character <= 0x9f) {
+                throw new IllegalArgumentException("attachment filename contains a control character");
+            }
+            if (character == 0x061c || character == 0x200e || character == 0x200f
+                    || character >= 0x202a && character <= 0x202e || character >= 0x2066 && character <= 0x2069) {
+                throw new IllegalArgumentException("attachment filename contains a bidirectional control character");
+            }
+            if (Character.isHighSurrogate(character) && index + 1 < filename.length()
+                    && Character.isLowSurrogate(filename.charAt(index + 1))) {
+                index++;
+            } else if (Character.isSurrogate(character)) {
+                throw new IllegalArgumentException("attachment filename is not valid UTF-16");
+            }
+        }
+        String name = filename.substring(Math.max(filename.lastIndexOf('/'), filename.lastIndexOf('\\')) + 1);
+        if (name.isBlank() || name.equals(".") || name.equals("..")) {
+            throw new IllegalArgumentException("attachment filename must name a file");
+        }
+        byte[] utf8 = name.getBytes(StandardCharsets.UTF_8);
+        if (utf8.length > 255) {
+            throw new IllegalArgumentException("attachment filename must not exceed 255 UTF-8 bytes");
+        }
+        var fallback = new StringBuilder(name.length());
+        name.codePoints().forEach(codePoint -> fallback.append(
+                codePoint >= 0x20 && codePoint < 0x7f && codePoint != '"' && codePoint != '\\' && codePoint != '%'
+                        ? (char) codePoint : '_'));
+        if (fallback.toString().equals(name)) {
+            return "attachment; filename=\"" + name + "\"";
+        }
+        var encoded = new StringBuilder(utf8.length * 3);
+        for (byte octet : utf8) {
+            int unsigned = octet & 0xff;
+            boolean attrChar = unsigned < 0x80 && (Character.isLetterOrDigit(unsigned)
+                    || "!#$&+-.^_`|~".indexOf(unsigned) >= 0);
+            if (attrChar) {
+                encoded.append((char) unsigned);
+            } else {
+                encoded.append('%').append(Character.toUpperCase(Character.forDigit(unsigned >> 4, 16)))
+                        .append(Character.toUpperCase(Character.forDigit(unsigned & 0xf, 16)));
+            }
+        }
+        return "attachment; filename=\"" + fallback + "\"; filename*=UTF-8''" + encoded;
+    }
+
     public Context redirect(String location) {
         return redirect(location, 302);
     }

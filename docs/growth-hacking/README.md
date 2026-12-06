@@ -12,6 +12,66 @@ agent generating code for Volt, or a maintainer choosing what to work on next.
 
 Most recent first. Each entry says what changed and what it taught.
 
+### 2026-12-06: safe download headers (growth loop, seventh run)
+
+Issue [#77](https://github.com/messeb/volt/issues/77). Seventh pass of the
+`growth-loop` skill, started by the scheduled job with the prompt "Do next
+feature"; phase 0 found no open PR and nothing unreleased (only the docs commit
+recording 1.7.0 since `v1.7.0`).
+
+- **Research (read 2026-12-06).** Search results only; no primary page was
+  fetched, so the claims rest on snippets of the official docs:
+  - Express: `res.attachment([filename])` sets `Content-Disposition:
+    attachment` and, with a name, `filename=` and a `Content-Type` from the
+    extension; `res.download(path)` sends a file the same way. Names outside
+    ASCII get an ASCII fallback plus an RFC 5987 `filename*` through the
+    `content-disposition` package
+    ([Express 4 API](https://expressjs.com/en/4x/api/response); the
+    non-ASCII behaviour comes from a third-party port's docs, *unverified* for
+    Express itself).
+  - Express: `res.format()` and `req.accepts()` negotiate on `Accept`
+    ([Express 3 doc source](https://github.com/expressjs/expressjs.com/blob/683fbc458aa2d97b12a5760a406f38258a0fcce0/3x/en/api/res-format.jade);
+    current versions *unverified*).
+  - Javalin: built-in Brotli and gzip compression through `CompressionStrategy`
+    with a `minSizeForCompression` threshold of 1500 bytes, "the size of a
+    packet"
+    ([5.6.0 Javadoc](https://javadoc.io/static/io.javalin/javalin/5.6.0/io/javalin/compression/CompressionStrategy.html)).
+    Express needs the separate `compression` middleware.
+  - Javalin request timeouts and graceful shutdown: nothing current found
+    (*unverified*); Volt already has `stop(Duration)`.
+  - Volt had no download helper: handlers wrote `Content-Disposition` by hand,
+    where a quote or `;` in a stored name adds parameters and a non-ASCII name
+    is usually mis-encoded.
+- **ICE.** Attachments 4 x 7 x 9 = **252**; compression rescored 5 x 7 x 7 =
+  245 (Javalin has it built in, and the buffered body that ETags use makes it
+  easier); content negotiation (`req.accepts`, `res.format`) 3 x 6 x 7 = 126;
+  health check 162; server-sent events 125; multipart uploads 108; rate
+  limiting still **needs maintainer**. The docs ideas (3: 405, 4: 384) were
+  skipped again because the run asked for a feature. Attachments won narrowly:
+  they are an Express built-in, internal tools export CSV and reports all the
+  time, and the safe encoding is exactly the "secure defaults" claim, in a
+  change small enough to finish and release in one run. Compression was the
+  runner-up for the fourth time; it has the BREACH caveat and a proxy usually
+  does it.
+- **Shipped.** `ctx.attachment()` and `ctx.attachment(filename)`. The name keeps
+  only its last `/` or `\` segment; printable ASCII without `"`, `\`, or `%`
+  is quoted as `filename="..."`; any other name gets an ASCII fallback (`_` for
+  each other character) plus a UTF-8 `filename*`. Control characters (C0, DEL,
+  C1), bidirectional controls such as U+202E (which can disguise `.exe` as
+  `.txt`), malformed UTF-16, blank names, `.`, `..`, and names over 255 UTF-8
+  bytes throw `IllegalArgumentException`. Unlike Express, `Content-Type` is not
+  derived from the extension; the response keeps the type it sets.
+- **What it taught.** Express's quoted-string escaping (`\"`) is valid but
+  handled inconsistently by browsers, and RFC 6266 advises against `%` in the
+  plain `filename`; replacing those characters in the fallback and putting the
+  real name in `filename*` avoids both questions. The mutation check (control
+  characters, quote replacement, basename, bidi) turned each relevant test red.
+- **Version.** New public API, backward compatible: minor, 1.8.0.
+- **Next.** Compression (245) is now the top feature candidate; the docs track
+  (ideas 3 and 4) is overdue for a seventh run. Server-sent events (125, needs a
+  streamed response API), multipart uploads (108), and content negotiation
+  (126) follow; rate limiting still waits for section 15, question 9.
+
 ### 2026-12-06: ETags and 304 for dynamic responses (growth loop, sixth run)
 
 Issue [#72](https://github.com/messeb/volt/issues/72). Sixth pass of the
@@ -665,6 +725,9 @@ Express (`res.cookie`), Javalin (`ctx.cookie`), and Jooby (`setResponseCookie`,
 `SameSite=None` requires `Secure`) have cookie helpers; Volt has them from 1.6.0
 with `HttpOnly` on by default. Express sets weak ETags by default and Ktor has
 `ConditionalHeaders`; Volt has opt-in `etags()` for dynamic responses from 1.7.0.
+Express has `res.attachment` and `res.download`; Volt has `ctx.attachment(...)`
+with refused control and bidirectional characters from 1.8.0. Javalin compresses
+responses itself (`CompressionStrategy`), while Express needs a middleware.
 Vert.x's `StaticHandler` CVE history (2019, 2023, 2026) shows
 file serving is where small frameworks get hurt, so Volt's traversal tests are a
 trust asset. Sources are in the 2026-12-06 Progress entry.
@@ -794,7 +857,7 @@ judgement, not measurements.
 | 12 | Request IDs (read or generate, expose on `Context`, add to `RequestLog`) | 5 | 6 | 8 | 240 | Ktor `CallId`, APISIX `request-id`; helps support and log correlation. **Done** ([#52](https://github.com/messeb/volt/issues/52)); custom log sinks need a `RequestLog` change (maintainer). |
 | 13 | Built-in rate limiting | 6 | 6 | 6 | 216 | Ktor and Jooby (`RateLimitHandler`, 4.4.0) ship one; README names the gap. Client key is personal data (section 12). **Needs maintainer** (section 15, question 9). |
 | 14 | Health-check helper | 3 | 6 | 9 | 162 | Helidon (`/observe/health`) and Jooby have one, but in Volt it is one route already; rescored 2026-12-06 (third run). |
-| 15 | Response compression (gzip) | 5 | 6 | 6 | 180 | Ktor plugin; usually done by the proxy in front. |
+| 15 | Response compression (gzip) | 5 | 7 | 7 | 245 | Ktor plugin, Javalin `CompressionStrategy` (gzip and Brotli, 1500-byte minimum); usually done by the proxy in front. Rescored 2026-12-06 (seventh run). |
 | 16 | Server-sent events | 5 | 5 | 5 | 125 | Needs a streamed response API first. |
 | 17 | Classpath resources for `staticFiles` | 5 | 7 | 6 | 210 | One jar can carry its UI; Javalin (`Location.CLASSPATH`) and Jooby (`AssetSource`, class path root refused) serve from the class path. **Done** ([#57](https://github.com/messeb/volt/issues/57)) as `staticResources`. |
 | 18 | Security headers on every response (`helmet()` equivalent) | 6 | 7 | 8 | 336 | Express `helmet`, Spring Security defaults, Javalin `GlobalHeadersPlugin`; makes "secure defaults" one line and survives error responses. **Done** ([#62](https://github.com/messeb/volt/issues/62)). |
@@ -802,6 +865,8 @@ judgement, not measurements.
 | 20 | ETag for dynamic responses | 5 | 7 | 8 | 280 | Express sets a weak ETag by default (*unverified* for 5.x), Ktor `ConditionalHeaders`; saves bandwidth for polling clients. Rescored 2026-12-06 (sixth run). **Done** ([#72](https://github.com/messeb/volt/issues/72)) as opt-in `etags()`. |
 | 21 | Signed cookies or sessions | 5 | 5 | 4 | 100 | Express `cookie-parser` secrets, Jooby sessions; needs key handling and rotation, so a larger scope. |
 | 22 | Multipart form uploads | 6 | 6 | 3 | 108 | Javalin `UploadedFile`, Express via `multer`; a hostile-input parser with size, count, and temp-file limits, so a large surface. |
+| 23 | Download header (`res.attachment` equivalent) | 4 | 7 | 9 | 252 | Express `res.attachment` and `res.download`; hand-built `Content-Disposition` invites parameter injection and broken non-ASCII names. **Done** ([#77](https://github.com/messeb/volt/issues/77)) as `ctx.attachment(...)`. |
+| 24 | Content negotiation (`req.accepts`, `res.format`) | 3 | 6 | 7 | 126 | Express built-ins; most Volt services answer JSON only. |
 
 **Not recommended:** paid stars, purchased reviews, astroturfed Reddit or Hacker
 News posts, and "trending" manipulation. These are deceptive, and they undermine
