@@ -14,7 +14,10 @@ Most recent first. Each entry says what changed and what it taught.
 
 ### 2026-12-06: GitHub-only distribution, token-free download (1.0.1)
 
-Issue [#29](https://github.com/messeb/volt/issues/29).
+Issue [#29](https://github.com/messeb/volt/issues/29), pull requests
+[#30](https://github.com/messeb/volt/pull/30) and
+[#31](https://github.com/messeb/volt/pull/31) (release), release
+[v1.0.1](https://github.com/messeb/volt/releases/tag/v1.0.1).
 
 - **Decision (maintainer).** Volt is distributed on GitHub only: GitHub
   Packages for Maven and Gradle builds, GitHub Releases for downloads. Maven
@@ -31,10 +34,23 @@ Issue [#29](https://github.com/messeb/volt/issues/29).
 - **Version.** Released as 1.0.1, a patch. Nothing since 1.0.0 changes the
   public API: the example fix, the quickstart CI check, docs, and this
   distribution change.
+- **Verified.** After the release, the README's "Without a token" steps were
+  run exactly as written, with no GitHub credentials, in an empty directory.
+  The checksum matched `volt-1.0.1.jar` (96,342 bytes), and the quick start
+  answered `{"message":"Hello, Ada"}` with the key, `401` without it, and `ok`
+  on `/health`. That is the first install path from a published release that
+  needs nothing but a JDK.
+- **Release friction found.** A leftover `release/1.0.0` branch blocked
+  Prepare Release, and this agent session could neither delete branches nor
+  start workflows. Prepare Release now counts a `release/X.Y.Z` branch whose
+  `vX.Y.Z` tag exists as released. The maintainer still starts both release
+  workflows by hand.
 - **New metric.** The GitHub REST API reports `download_count` per release
   asset. That is a public, per-version adoption proxy that needs no telemetry
   and no consent. Bots and CI also download, so read it as a trend, not a user
-  count.
+  count. Baseline: 0 for both assets on release day. One verification download
+  had already happened and was not yet counted, so the counter lags; read it
+  after a day, not right after a release.
 - **Next.** Idea 3, one "Limits" section in the README, is still the best next
   task. After that, idea 4 (`llms.txt` and `SKILL.md`) can point agents at the
   token-free jar.
