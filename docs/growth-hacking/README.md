@@ -12,6 +12,59 @@ agent generating code for Volt, or a maintainer choosing what to work on next.
 
 Most recent first. Each entry says what changed and what it taught.
 
+### 2026-12-06: request IDs (growth loop, second run)
+
+Issue [#52](https://github.com/messeb/volt/issues/52). Second pass of the
+`growth-loop` skill, started by the scheduled job; phase 0 found no open PR and
+nothing unreleased.
+
+- **Research (read 2026-12-06).** `ktor.io` and `hexdocs.pm` were blocked by
+  this session's network policy, so these come from search-result snippets and
+  the sources recorded in the previous entry:
+  - Request IDs: Apache APISIX's `request-id` plugin keeps a non-empty incoming
+    `X-Request-Id`, generates one otherwise (uuid, nanoid, ksuid, ...), and
+    returns it in the response by default
+    ([APISIX docs](https://apisix.apache.org/docs/apisix/plugins/request-id/)).
+    Elixir's `Plug.RequestId` keeps an incoming `x-request-id` only within a
+    length range and returns it
+    ([Plug 1.14 docs](https://hexdocs.pm/plug/1.14.2/Plug.RequestId.html),
+    snippet only). Ktor has `CallId`
+    ([API](https://api.ktor.io/ktor-server/ktor-server-plugins/ktor-server-call-id/io.ktor.server.plugins.callid/-call-id.html),
+    previous entry). No built-in request-ID feature found for Javalin or Jooby
+    (*unverified*; both leave it to a `before` handler), and Helidon SE covers
+    the need through tracing spans
+    ([Helidon SE tracing](https://helidon.io/docs/v4/se/tracing)).
+  - Rate limiting: the Jooby 4.4.0 Javadoc index lists a `RateLimitHandler`
+    ([index](https://javadoc.io/static/io.jooby/jooby/4.4.0/index-all.html),
+    snippet only), so two reviewed competitors now ship one (Ktor, Jooby).
+  - Unchanged from the previous pass: health checks (Helidon, Jooby),
+    compression (Ktor), server-sent events (needs a streamed response API),
+    classpath resources for `staticFiles`.
+- **ICE.** Request IDs 5 x 6 x 8 = **240**; rate limiting 6 x 6 x 6 = 216;
+  health check 4 x 6 x 9 = 216; classpath static resources 5 x 6 x 6 = 180;
+  compression 5 x 6 x 6 = 180; server-sent events 5 x 5 x 5 = 125. Request IDs
+  won: they strengthen two existing claims (the GDPR-friendly request log and
+  secure defaults, because a naive filter echoes an unvalidated header) and fit
+  one session. Rate limiting stays the runner-up: Jooby's handler raises its
+  impact, but its client key is personal data (section 12) and it needs
+  per-process state, so it is a bigger design.
+- **Shipped.** `Volt.requestIds()` and `requestIds(headerName)`. A single
+  incoming ID of 1 to 128 characters from `A-Z a-z 0-9 - _ . : + / = @` is
+  kept; anything else (missing, empty, repeated, overlong, spaces, control or
+  separator characters) is replaced by a random UUID rather than echoed.
+  `Context.requestId()` exposes it, every response sends it back (also `404`,
+  `431`, `401`, mapped errors, and a handler that tries to set the same header),
+  and the `requestLog()` line ends with `id=...`.
+- **What it taught.** `RequestLog` is a public record, so adding a `requestId`
+  component would break record patterns in user code. The ID therefore reaches
+  the built-in log line but not custom sinks. **Needs maintainer:** accept that
+  source break in a minor release, or wait for 2.0.
+- **Version.** New public API, backward compatible: minor, 1.3.0.
+- **Next.** Rate limiting (runner-up) if the maintainer accepts an in-memory,
+  per-instance limiter keyed by something the app chooses; otherwise classpath
+  resources for `staticFiles`. Idea 3 (one "Limits" section) stays next on the
+  docs track.
+
 ### 2026-12-06: static file serving (growth loop, first run of the skill)
 
 Issue [#43](https://github.com/messeb/volt/issues/43). First pass of the
@@ -269,7 +322,8 @@ and every reviewed Java framework (Javalin `config.staticFiles`, Jooby
 `assets`, Helidon static content, Vert.x `StaticHandler`); Volt has them from
 1.2.0. Ktor ships `RateLimit`, `CallId`, and `Compression` plugins
 ([docs](https://ktor.io/docs/server-rate-limit.html)). Helidon and Jooby expose
-health endpoints. Vert.x's `StaticHandler` CVE history (2019, 2023, 2026) shows
+health endpoints. Jooby 4.4.0 also lists a `RateLimitHandler`, and APISIX and
+Ktor return request IDs (Volt has them from 1.3.0). Vert.x's `StaticHandler` CVE history (2019, 2023, 2026) shows
 file serving is where small frameworks get hurt, so Volt's traversal tests are a
 trust asset. Sources are in the 2026-12-06 Progress entry.
 
@@ -395,11 +449,12 @@ judgement, not measurements.
 | 9 | Jackson-backed `JsonCodec` adapter as a contributor entry point | 4 | 7 | 6 | 168 | Lets contributors add value without touching the core. |
 | 10 | Clean-room startup and footprint benchmark | 5 | 4 | 6 | 120 | Only useful once the size target is met or the claim is dropped. |
 | 11 | Static file serving (`express.static` equivalent) | 8 | 8 | 6 | 384 | Every reviewed competitor ships it; makes the Express-like claim concrete. **Done** ([#43](https://github.com/messeb/volt/issues/43)). |
-| 12 | Request IDs (read or generate, expose on `Context`, add to `RequestLog`) | 5 | 6 | 8 | 240 | Ktor `CallId`; helps support and log correlation. Runner-up 2026-12-06. |
-| 13 | Built-in rate limiting | 6 | 6 | 6 | 216 | Ktor ships one; README names the gap. Client key is personal data (section 12). |
+| 12 | Request IDs (read or generate, expose on `Context`, add to `RequestLog`) | 5 | 6 | 8 | 240 | Ktor `CallId`, APISIX `request-id`; helps support and log correlation. **Done** ([#52](https://github.com/messeb/volt/issues/52)); custom log sinks need a `RequestLog` change (maintainer). |
+| 13 | Built-in rate limiting | 6 | 6 | 6 | 216 | Ktor and Jooby (`RateLimitHandler`, 4.4.0) ship one; README names the gap. Client key is personal data (section 12). Runner-up 2026-12-06 (second run). |
 | 14 | Health-check helper | 4 | 6 | 9 | 216 | Helidon and Jooby have one, but in Volt it is one route already. |
 | 15 | Response compression (gzip) | 5 | 6 | 6 | 180 | Ktor plugin; usually done by the proxy in front. |
 | 16 | Server-sent events | 5 | 5 | 5 | 125 | Needs a streamed response API first. |
+| 17 | Classpath resources for `staticFiles` | 5 | 6 | 6 | 180 | One jar can carry its UI; Javalin and Vert.x serve from the classpath. |
 
 **Not recommended:** paid stars, purchased reviews, astroturfed Reddit or Hacker
 News posts, and "trending" manipulation. These are deceptive, and they undermine

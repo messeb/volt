@@ -35,6 +35,8 @@ Volt.create()
 - **Middleware** — before and after filters, scoped to routes or groups.
 - **Request logging** — one line per request, with no query strings, headers,
   or client addresses in it.
+- **Request IDs** — read a safe `X-Request-Id` or generate one, return it on
+  every response, and end each request log line with it.
 - **Static files** — serve a directory like `express.static`, with traversal,
   dotfile, and symlink escapes refused.
 - **Virtual threads** — a blocking programming model on JDK 21 virtual
@@ -354,6 +356,28 @@ An entry leaves out the query string, which can carry credentials such as
 `Auth.query` keys, all headers, and the client IP address, which is personal
 data. The path stays percent-encoded, so a request cannot forge line breaks in
 the log, and paths longer than 512 characters are shortened.
+
+## Request IDs
+
+```java
+Volt.port(8080)
+    .requestIds()
+    .requestLog()
+    .get("/orders/{id}", ctx -> ctx.json(Map.of("requestId", ctx.requestId())))
+    .start();
+```
+
+`requestIds()` gives every request an ID. If the request carries a single
+`X-Request-Id` of 1 to 128 characters from `A-Z a-z 0-9 - _ . : + / = @`, as a
+proxy or gateway sends it, Volt keeps it; otherwise it generates a random UUID.
+Values with spaces, control characters, separators, or other characters are
+replaced rather than echoed, so the ID cannot inject headers or forge log lines.
+
+The ID is available as `ctx.requestId()` (`null` when request IDs are off), is
+sent back in the same header on every response, including `404`, `431`,
+authentication failures, and mapped errors, and ends the `requestLog()` line:
+`GET /orders/7 200 3 ms id=4f0c...`. Use `requestIds("X-Correlation-Id")` for
+another header name. Custom `requestLog(sink)` entries do not carry the ID yet.
 
 ## Tests
 

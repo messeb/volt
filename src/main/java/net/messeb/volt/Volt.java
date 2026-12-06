@@ -60,6 +60,7 @@ public final class Volt implements AutoCloseable {
     private volatile JsonCodec jsonCodec = JsonCodec.defaultCodec();
     private volatile boolean installShutdownHook = true;
     private volatile Consumer<? super RequestLog> requestLogSink;
+    private volatile String requestIdHeader;
     private volatile State state = State.NEW;
     private volatile HttpServer transport;
     private ExecutorService executor;
@@ -141,6 +142,33 @@ public final class Volt implements AutoCloseable {
         synchronized (lifecycleLock) {
             requireNew("request log");
             requestLogSink = sink;
+        }
+        return this;
+    }
+
+    /**
+     * Gives every request an ID in the {@code X-Request-Id} header. See
+     * {@link #requestIds(String)}.
+     */
+    public Volt requestIds() {
+        return requestIds(RequestIds.DEFAULT_HEADER);
+    }
+
+    /**
+     * Gives every request an ID, read from or generated for {@code headerName}.
+     *
+     * <p>A single incoming value of 1 to 128 characters from {@code A-Z a-z 0-9}
+     * and {@code - _ . : + / = @} is kept, so a proxy's ID carries through. Any
+     * other value, including a missing, empty, repeated, or overlong one, is
+     * replaced by a random UUID. The ID is available as {@link Context#requestId()},
+     * is sent back in {@code headerName} on every response, including errors, and
+     * ends the line written by {@link #requestLog()}.
+     */
+    public Volt requestIds(String headerName) {
+        Context.validateHeaderName(headerName);
+        synchronized (lifecycleLock) {
+            requireNew("request IDs");
+            requestIdHeader = headerName;
         }
         return this;
     }
@@ -492,6 +520,10 @@ public final class Volt implements AutoCloseable {
         long startedNanos = System.nanoTime();
         try {
             Context context = new Context(exchange, maxBodySize, jsonCodec);
+            String idHeader = requestIdHeader;
+            if (idHeader != null) {
+                context.requestId(idHeader, RequestIds.resolve(exchange.getRequestHeaders().get(idHeader)));
+            }
             PathPattern.RequestPath requestPath = null;
             try {
                 validateHeaders(exchange);
@@ -545,11 +577,17 @@ public final class Volt implements AutoCloseable {
         }
         try {
             String path = context.uri().getRawPath();
-            sink.accept(new RequestLog(
+            var entry = new RequestLog(
                     context.method(),
                     path == null ? "" : path,
                     context.status(),
-                    Duration.ofNanos(System.nanoTime() - startedNanos)));
+                    Duration.ofNanos(System.nanoTime() - startedNanos));
+            String requestId = context.requestId();
+            if (sink == SYSTEM_REQUEST_LOG && requestId != null) {
+                REQUEST_LOGGER.log(System.Logger.Level.INFO, entry + " id=" + requestId);
+            } else {
+                sink.accept(entry);
+            }
         } catch (VirtualMachineError | LinkageError fatal) {
             throw fatal;
         } catch (Throwable failure) {
