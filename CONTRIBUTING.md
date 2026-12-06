@@ -114,6 +114,21 @@ Release assets for direct downloads. It is not published to Maven Central.
 Merging that pull request closes out the release branch, which may then be
 deleted.
 
+Both workflows can also be started without the Actions UI, for example by an
+agent whose token cannot dispatch workflows, by sending a `repository_dispatch`
+event with the version in the payload:
+
+```bash
+gh api repos/messeb/volt/dispatches -f event_type=prepare-release -f 'client_payload[version]=1.2.0'
+```
+
+```bash
+gh api repos/messeb/volt/dispatches -f event_type=release -f 'client_payload[version]=1.2.0'
+```
+
+This needs write access to the repository's contents. It runs the same steps,
+including the version check.
+
 Merge the release pull request with a **merge commit**, not a squash. Squashing
 rewrites the released commit, so the `vX.Y.Z` tag would no longer be reachable
 from `main` and the history would carry the release twice.

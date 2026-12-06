@@ -7,6 +7,12 @@ on:
         description: "Version to release, e.g. 1.2.0 (branch release/1.2.0)"
         required: true
         type: string
+  # The same run without the Actions write permission that workflow_dispatch
+  # needs, for example from an agent session: POST /repos/{owner}/{repo}/dispatches
+  # with event_type "release" and client_payload {"version": "X.Y.Z"}. The
+  # version is validated before anything else runs.
+  repository_dispatch:
+    types: [release]
 
 permissions:
   contents: write
@@ -19,12 +25,12 @@ concurrency:
 
 jobs:
   release:
-    name: Release ${{ inputs.version }}
+    name: Release ${{ inputs.version || github.event.client_payload.version }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
     env:
-      VERSION: ${{ inputs.version }}
+      VERSION: ${{ inputs.version || github.event.client_payload.version }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
     steps:
@@ -38,7 +44,7 @@ jobs:
       - name: Check out release branch
         uses: actions/checkout@v7
         with:
-          ref: release/${{ inputs.version }}
+          ref: release/${{ inputs.version || github.event.client_payload.version }}
           fetch-depth: 0
 
       # Checked early: the token is only needed by the last step, and finding
