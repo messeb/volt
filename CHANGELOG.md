@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   it on every pull request in a clean container.
 - The README quick start shows how to run the example from a clone, without a
   GitHub Packages token.
+- Every GitHub Release carries `volt-X.Y.Z.jar` and its SHA-256 checksum.
+  Release assets download without a token, and the README's "Without a token"
+  section runs the quick start with the downloaded jar and `java`.
 
 ### Fixed
 
