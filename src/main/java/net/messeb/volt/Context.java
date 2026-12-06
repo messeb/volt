@@ -4,9 +4,14 @@ import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -20,6 +25,7 @@ import java.util.concurrent.FutureTask;
 
 public final class Context {
     private static final byte[] EMPTY = new byte[0];
+    private static final int FILE_BUFFER_SIZE = 64 * 1024;
 
     private final HttpExchange exchange;
     private final long maxBodySize;
@@ -32,6 +38,7 @@ public final class Context {
     private volatile FutureTask<byte[]> requestBodyTask;
     private int status = 200;
     private byte[] responseBody;
+    private Path responseFile;
     private boolean responseSelected;
     private boolean committed;
 
@@ -310,11 +317,21 @@ public final class Context {
         pathParameters = Map.copyOf(values);
     }
 
+    /** Selects a file as the response body; it is streamed when the response is written. */
+    Context file(Path file, String contentType) {
+        Objects.requireNonNull(file, "file");
+        validateHeader("Content-Type", contentType);
+        response(EMPTY, contentType);
+        responseFile = file;
+        return this;
+    }
+
     void resetResponse() {
         ensureMutable();
         status = 200;
         responseHeaders.clear();
         responseBody = null;
+        responseFile = null;
         responseSelected = false;
     }
 
@@ -335,6 +352,10 @@ public final class Context {
         }
 
         boolean head = method().equalsIgnoreCase("HEAD");
+        if (responseFile != null && !bodyForbidden) {
+            commitFile(head);
+            return;
+        }
         try {
             Headers target = exchange.getResponseHeaders();
             target.putAll(responseHeaders);
@@ -349,6 +370,35 @@ public final class Context {
                     bodyForbidden || head || body.length == 0 ? -1 : body.length);
             if (!head && !bodyForbidden && body.length > 0) {
                 exchange.getResponseBody().write(body);
+            }
+        } finally {
+            exchange.close();
+        }
+    }
+
+    private void commitFile(boolean head) throws IOException {
+        try (FileChannel channel = FileChannel.open(responseFile, StandardOpenOption.READ)) {
+            // The length is taken from the open file, so it matches what is sent even if the file
+            // is replaced meanwhile; a file that grows is cut at this length.
+            long length = channel.size();
+            Headers target = exchange.getResponseHeaders();
+            target.putAll(responseHeaders);
+            target.set("Content-Length", Long.toString(length));
+            committed = true;
+            exchange.sendResponseHeaders(status, head || length == 0 ? -1 : length);
+            if (!head && length > 0) {
+                OutputStream output = exchange.getResponseBody();
+                ByteBuffer buffer = ByteBuffer.allocate((int) Math.min(FILE_BUFFER_SIZE, length));
+                long remaining = length;
+                while (remaining > 0) {
+                    buffer.clear().limit((int) Math.min(buffer.capacity(), remaining));
+                    int read = channel.read(buffer);
+                    if (read < 0) {
+                        throw new IOException("file became shorter while it was being sent");
+                    }
+                    output.write(buffer.array(), 0, read);
+                    remaining -= read;
+                }
             }
         } finally {
             exchange.close();
