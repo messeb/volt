@@ -29,6 +29,9 @@ public final class Volt implements AutoCloseable {
     private static final long DEFAULT_MAX_HEADER_BYTES = 65_536;
     private static final Duration DEFAULT_SHUTDOWN_GRACE = Duration.ofSeconds(5);
     private static final System.Logger LOGGER = System.getLogger(Volt.class.getName());
+    private static final System.Logger REQUEST_LOGGER = System.getLogger(RequestLog.class.getName());
+    private static final Consumer<RequestLog> SYSTEM_REQUEST_LOG =
+            entry -> REQUEST_LOGGER.log(System.Logger.Level.INFO, entry.toString());
     private static final Comparator<RouteCandidate> ROUTE_SPECIFICITY = (first, second) -> {
         int specificity = first.route().pattern().compareSpecificity(second.route().pattern());
         return specificity != 0
@@ -55,6 +58,7 @@ public final class Volt implements AutoCloseable {
     private volatile long maxHeaderBytes = DEFAULT_MAX_HEADER_BYTES;
     private volatile JsonCodec jsonCodec = JsonCodec.defaultCodec();
     private volatile boolean installShutdownHook = true;
+    private volatile Consumer<? super RequestLog> requestLogSink;
     private volatile State state = State.NEW;
     private volatile HttpServer transport;
     private ExecutorService executor;
@@ -112,6 +116,30 @@ public final class Volt implements AutoCloseable {
         synchronized (lifecycleLock) {
             requireNew("JSON codec");
             jsonCodec = codec;
+        }
+        return this;
+    }
+
+    /**
+     * Logs one line per handled request, such as {@code GET /users/42 200 3 ms},
+     * through the {@code System.Logger} named {@code net.messeb.volt.RequestLog}
+     * at level {@code INFO}. See {@link RequestLog} for what an entry leaves out.
+     */
+    public Volt requestLog() {
+        return requestLog(SYSTEM_REQUEST_LOG);
+    }
+
+    /**
+     * Passes a {@link RequestLog} for every handled request to {@code sink}, after
+     * the response is written. The sink is shared by concurrent requests and must
+     * be thread-safe. If it throws, the failure is logged and the request is not
+     * affected.
+     */
+    public Volt requestLog(Consumer<? super RequestLog> sink) {
+        Objects.requireNonNull(sink, "sink");
+        synchronized (lifecycleLock) {
+            requireNew("request log");
+            requestLogSink = sink;
         }
         return this;
     }
@@ -427,6 +455,7 @@ public final class Volt implements AutoCloseable {
     }
 
     private void processExchange(HttpExchange exchange) {
+        long startedNanos = System.nanoTime();
         try {
             Context context = new Context(exchange, maxBodySize, jsonCodec);
             PathPattern.RequestPath requestPath = null;
@@ -469,8 +498,28 @@ public final class Volt implements AutoCloseable {
                 exchange.close();
                 LOGGER.log(System.Logger.Level.ERROR, "invalid HTTP response", exception);
             }
+            logRequest(context, startedNanos);
         } finally {
             requestFinished();
+        }
+    }
+
+    private void logRequest(Context context, long startedNanos) {
+        Consumer<? super RequestLog> sink = requestLogSink;
+        if (sink == null) {
+            return;
+        }
+        try {
+            String path = context.uri().getRawPath();
+            sink.accept(new RequestLog(
+                    context.method(),
+                    path == null ? "" : path,
+                    context.status(),
+                    Duration.ofNanos(System.nanoTime() - startedNanos)));
+        } catch (VirtualMachineError | LinkageError fatal) {
+            throw fatal;
+        } catch (Throwable failure) {
+            LOGGER.log(System.Logger.Level.WARNING, "request log sink failed", failure);
         }
     }
 

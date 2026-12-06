@@ -12,6 +12,33 @@ agent generating code for Volt, or a maintainer choosing what to work on next.
 
 Most recent first. Each entry says what changed and what it taught.
 
+### 2026-12-06: built-in request logging (feature, not in the ICE list)
+
+Issue [#34](https://github.com/messeb/volt/issues/34).
+
+- **Why this, not idea 3.** The maintainer asked for the next *feature* that
+  adds value. Idea 3 (one "Limits" section) is a docs task, so it stays next on
+  the growth track. Of the gaps the README itself named (rate limiting, request
+  logging, metrics, TLS), request logging is the one nearly every service needs
+  on day one. It needs no dependency, and it hardens the "secure defaults"
+  claim instead of adding risk.
+- **Shipped.** `Volt.requestLog()` writes `GET /users/42 200 3 ms` to the
+  `System.Logger` named `net.messeb.volt.RequestLog`. `Volt.requestLog(sink)`
+  hands each `RequestLog` (method, path, status, duration) to the application.
+  Entries are recorded after the response is written, so they cover what an
+  `after` filter misses: requests rejected before middleware runs (`431`), and
+  the final status after error mapping.
+- **Safe by default, as a selling point.** Entries leave out query strings
+  (`Auth.query` keys live there), headers, and client IP addresses (personal
+  data under the GDPR, see section 12). Paths stay percent-encoded, so a
+  request cannot forge log lines. A comparison page (idea 5) can show this:
+  "access logs that are GDPR-friendly and credential-free by default".
+- **Version.** New public API, backward compatible: the next release is a
+  minor, 1.1.0.
+- **Next.** Idea 3 (one "Limits" section) on the growth track. On the feature
+  track, rate limiting is the next gap the README names, and the `RequestLog`
+  sink is a natural place to count requests for metrics later.
+
 ### 2026-12-06: GitHub-only distribution, token-free download (1.0.1)
 
 Issue [#29](https://github.com/messeb/volt/issues/29), pull requests
@@ -111,8 +138,8 @@ Facts taken from the repository (`README.md`, `CHANGELOG.md`):
 - Version 1.0.0, released 2026-08-14.
 - Fluent routing, route-option auth (API key and bearer), CORS, middleware, a
   dependency-free JSON codec, and `VoltTest`.
-- The README states what is not there yet: built-in rate limiting, request
-  logging, metrics, and TLS configuration. The startup, heap, throughput, and
+- The README states what is not there yet: built-in rate limiting, metrics,
+  and TLS configuration. Request logging was on that list until issue #34. The startup, heap, throughput, and
   jar-size figures are "targets, not verified guarantees", and the current core
   jar is above the size target.
 - Distribution is GitHub only. Maven and Gradle installs use GitHub Packages
