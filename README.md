@@ -41,6 +41,8 @@ Volt.create()
   bidirectional overrides refused.
 - **ETags** — weak `ETag`s on dynamic `GET` responses and `304 Not Modified`
   for a matching `If-None-Match`, opt-in with one call.
+- **Compression** — gzip for text, JSON, XML, JavaScript, and SVG bodies when
+  the client accepts it, with `Vary: Accept-Encoding`, opt-in with one call.
 - **Request logging** — one line per request, with no query strings, headers,
   or client addresses in it.
 - **Request IDs** — read a safe `X-Request-Id` or generate one, return it on
@@ -482,6 +484,39 @@ keeps the other headers (`Cache-Control`, `Set-Cookie`, request IDs, security
 headers) and drops `Content-Type`. Static files and class path resources keep
 their `Last-Modified` handling, and errors, redirects, other statuses, and other
 methods are left alone. ETags are off by default.
+
+## Compression
+
+```java
+Volt.port(8080)
+    .compression()
+    .get("/api/items", ctx -> ctx.json(items()))
+    .get("/account", ctx -> ctx.header("Cache-Control", "no-store, no-transform")
+        .html(accountPage(ctx)))
+    .start();
+```
+
+`compression()` gzips response bodies of 1024 bytes or more, like Express's
+`compression` middleware, when the request's `Accept-Encoding` accepts gzip.
+`compression(minimumBytes)` sets another minimum. It covers bodies held in
+memory (`text`, `html`, `json`, `bytes`) of any status that has a body, errors
+included, and only compressible types: `text/*`, JSON (`+json` too), XML
+(`+xml` too), JavaScript, and SVG. Images, archives, and unknown types are sent
+as they are, and so is any body that gzip would not make smaller. Static files
+and class path resources are not compressed yet. Gzip uses `java.util.zip`, so
+there is no dependency.
+
+`Accept-Encoding` is parsed strictly: `gzip;q=0` refuses gzip even next to
+`*`, and a malformed field means no compression. Every response that could have
+been compressed gets `Vary: Accept-Encoding`, so a shared cache does not hand a
+gzipped body to a client that cannot read it. A strong `ETag` becomes weak when
+the body is compressed, and `etags()` still answers `304` for either encoding.
+
+A response is left alone when its handler sets `Content-Encoding` or
+`Cache-Control: no-transform`. Use `no-transform` for pages that reflect
+request input next to a secret such as a CSRF token: compression can leak the
+secret through the response size (the BREACH attack). Compression is off by
+default; if a proxy in front of Volt already compresses, leave it off.
 
 ## Request IDs
 

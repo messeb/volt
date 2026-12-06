@@ -12,6 +12,65 @@ agent generating code for Volt, or a maintainer choosing what to work on next.
 
 Most recent first. Each entry says what changed and what it taught.
 
+### 2026-12-06: gzip response compression (growth loop, eighth run)
+
+Issue [#82](https://github.com/messeb/volt/issues/82). Eighth pass of the
+`growth-loop` skill, started by the scheduled job with the prompt "Do next
+feature"; phase 0 found no open PR and nothing unreleased (only the docs commit
+recording 1.8.0 since `v1.8.0`).
+
+- **Research (read 2026-12-06).** Search results only; no primary page was
+  fetched, so the claims rest on snippets of official docs unless marked:
+  - Express: the `compression` middleware has a 1 KB default `threshold`, a
+    `filter` option, and never compresses a response whose `Cache-Control`
+    holds `no-transform`
+    ([Express docs](https://expressjs.com/en/resources/middleware/compression)).
+  - Ktor: the `Compression` plugin compresses by default once installed, with
+    `minimumSize`, `matchContentType`, and `excludeContentType`, and only when
+    the client sends `Accept-Encoding`
+    ([Ktor 3.6.2 docs](https://ktor.io/docs/server-compression.html)).
+  - Jooby: `ServerOptions.setCompressionLevel` replaced the deprecated
+    `setGzip` ([2.14.1 Javadoc](https://javadoc.io/static/io.jooby/jooby/2.14.1/io/jooby/class-use/ServerOptions.html));
+    the 4.x API is *unverified*.
+  - Helidon 4: a `content-encoding` server option; a 4.0.x fix stopped
+    encoding empty entities because a gzip header on a `204` broke clients
+    ([PR #9000](https://github.com/helidon-io/helidon/pull/9000), title from the
+    search snippet).
+  - Javalin: `CompressionStrategy` (see the seventh run). No Javalin health
+    plugin was found (*unverified* absence); Javalin 7 (2026-02-22) keeps
+    server-sent events as `config.routes.sse`
+    ([Javalin 7](https://javalin.io/news/javalin-7.0.0-stable.html)).
+- **ICE.** Compression rescored 5 x 8 x 7 = **280** (five frameworks now
+  confirm it; the buffered body made it a small change); health check 162;
+  content negotiation 126; server-sent events 125; multipart uploads 108;
+  static-file compression (new, idea 25) 4 x 6 x 5 = 120; rate limiting still
+  **needs maintainer**. The docs ideas (3: 405, 4: 384) were skipped again
+  because the run asked for a feature. Compression won because it was the
+  runner-up four times, it is one call, and every reviewed competitor has it;
+  the health check, the next feature, is one route in Volt already.
+- **Shipped.** `Volt.compression()` (1024-byte minimum, as in Express) and
+  `compression(minimumBytes)`, off by default. In-memory bodies of
+  compressible types (`text/*`, JSON and `+json`, XML and `+xml`, JavaScript,
+  SVG) are gzipped with `java.util.zip` when `Accept-Encoding` accepts gzip.
+  The header parser is strict per RFC 9110 section 12.5.3 (`gzip;q=0` beats
+  `*`, a malformed field means identity). `Vary: Accept-Encoding` is added
+  whenever the response could have been compressed. `Content-Encoding` or
+  `Cache-Control: no-transform` from the handler, empty bodies, and bodies gzip
+  does not shrink are sent as they are; a strong `ETag` becomes weak when the
+  body is compressed, as nginx does. Static files and class path resources
+  are not compressed in this slice.
+- **What it taught.** Compression has to run after the ETag step: a `304` has
+  no body to encode, and the tag must describe the uncompressed body so that
+  either encoding revalidates. BREACH is the real risk of the feature, so the
+  per-response opt-out reuses the standard `no-transform` directive instead of
+  a new method. The mutation check (Vary, `q=0`, `no-transform`, the
+  "not smaller" check, ETag weakening, the minimum) turned tests red each time.
+- **Version.** New public API, backward compatible: minor, 1.9.0.
+- **Next.** The docs track (ideas 3 and 4) is overdue for an eighth run.
+  Feature candidates: health check (162), content negotiation (126),
+  server-sent events (125), static-file compression (120), multipart uploads
+  (108); rate limiting still waits for section 15, question 9.
+
 ### 2026-12-06: safe download headers (growth loop, seventh run)
 
 Issue [#77](https://github.com/messeb/volt/issues/77). Seventh pass of the
@@ -745,7 +804,9 @@ with `HttpOnly` on by default. Express sets weak ETags by default and Ktor has
 `ConditionalHeaders`; Volt has opt-in `etags()` for dynamic responses from 1.7.0.
 Express has `res.attachment` and `res.download`; Volt has `ctx.attachment(...)`
 with refused control and bidirectional characters from 1.8.0. Javalin compresses
-responses itself (`CompressionStrategy`), while Express needs a middleware.
+responses itself (`CompressionStrategy`), Express uses the `compression`
+middleware (1 KB threshold, skips `no-transform`), and Ktor, Jooby, and Helidon
+have it too; Volt has opt-in gzip `compression()` from 1.9.0.
 Vert.x's `StaticHandler` CVE history (2019, 2023, 2026) shows
 file serving is where small frameworks get hurt, so Volt's traversal tests are a
 trust asset. Sources are in the 2026-12-06 Progress entry.
@@ -875,7 +936,7 @@ judgement, not measurements.
 | 12 | Request IDs (read or generate, expose on `Context`, add to `RequestLog`) | 5 | 6 | 8 | 240 | Ktor `CallId`, APISIX `request-id`; helps support and log correlation. **Done** ([#52](https://github.com/messeb/volt/issues/52)); custom log sinks need a `RequestLog` change (maintainer). |
 | 13 | Built-in rate limiting | 6 | 6 | 6 | 216 | Ktor and Jooby (`RateLimitHandler`, 4.4.0) ship one; README names the gap. Client key is personal data (section 12). **Needs maintainer** (section 15, question 9). |
 | 14 | Health-check helper | 3 | 6 | 9 | 162 | Helidon (`/observe/health`) and Jooby have one, but in Volt it is one route already; rescored 2026-12-06 (third run). |
-| 15 | Response compression (gzip) | 5 | 7 | 7 | 245 | Ktor plugin, Javalin `CompressionStrategy` (gzip and Brotli, 1500-byte minimum); usually done by the proxy in front. Rescored 2026-12-06 (seventh run). |
+| 15 | Response compression (gzip) | 5 | 8 | 7 | 280 | Express `compression` (1 KB threshold, honours `no-transform`), Ktor plugin, Javalin `CompressionStrategy`, Jooby, Helidon; usually done by the proxy in front. Rescored 2026-12-06 (eighth run). **Done** ([#82](https://github.com/messeb/volt/issues/82)) as opt-in `compression()` for in-memory bodies. |
 | 16 | Server-sent events | 5 | 5 | 5 | 125 | Needs a streamed response API first. |
 | 17 | Classpath resources for `staticFiles` | 5 | 7 | 6 | 210 | One jar can carry its UI; Javalin (`Location.CLASSPATH`) and Jooby (`AssetSource`, class path root refused) serve from the class path. **Done** ([#57](https://github.com/messeb/volt/issues/57)) as `staticResources`. |
 | 18 | Security headers on every response (`helmet()` equivalent) | 6 | 7 | 8 | 336 | Express `helmet`, Spring Security defaults, Javalin `GlobalHeadersPlugin`; makes "secure defaults" one line and survives error responses. **Done** ([#62](https://github.com/messeb/volt/issues/62)). |
@@ -885,6 +946,7 @@ judgement, not measurements.
 | 22 | Multipart form uploads | 6 | 6 | 3 | 108 | Javalin `UploadedFile`, Express via `multer`; a hostile-input parser with size, count, and temp-file limits, so a large surface. |
 | 23 | Download header (`res.attachment` equivalent) | 4 | 7 | 9 | 252 | Express `res.attachment` and `res.download`; hand-built `Content-Disposition` invites parameter injection and broken non-ASCII names. **Done** ([#77](https://github.com/messeb/volt/issues/77)) as `ctx.attachment(...)`. |
 | 24 | Content negotiation (`req.accepts`, `res.format`) | 3 | 6 | 7 | 126 | Express built-ins; most Volt services answer JSON only. |
+| 25 | Compression for static files and class path resources | 4 | 6 | 5 | 120 | Second slice of #82: JS and CSS are the largest compressible bodies, but they stream, so it needs a streamed gzip path or cached `.gz` siblings. |
 
 **Not recommended:** paid stars, purchased reviews, astroturfed Reddit or Hacker
 News posts, and "trending" manipulation. These are deceptive, and they undermine
