@@ -6,7 +6,7 @@
 
     <groupId>net.messeb</groupId>
     <artifactId>volt</artifactId>
-    <version>1.5.0</version>
+    <version>1.6.0-rc</version>
     <packaging>jar</packaging>
 
     <name>Volt</name>
