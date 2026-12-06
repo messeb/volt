@@ -28,7 +28,7 @@ final class StaticFiles implements Handler {
     static final String INDEX_FILE = "index.html";
 
     private static final String DEFAULT_CONTENT_TYPE = "application/octet-stream";
-    private static final DateTimeFormatter HTTP_DATE =
+    static final DateTimeFormatter HTTP_DATE =
             DateTimeFormatter.RFC_1123_DATE_TIME.withZone(ZoneOffset.UTC);
     private static final Map<String, String> CONTENT_TYPES = Map.ofEntries(
             Map.entry("html", "text/html; charset=utf-8"),
@@ -140,7 +140,7 @@ final class StaticFiles implements Handler {
         return false;
     }
 
-    private static boolean allowedSegment(String segment) {
+    static boolean allowedSegment(String segment) {
         if (segment.isEmpty() || segment.charAt(0) == '.') {
             return false;
         }
@@ -153,7 +153,7 @@ final class StaticFiles implements Handler {
         return true;
     }
 
-    private static boolean notModifiedSince(String header, Instant lastModified) {
+    static boolean notModifiedSince(String header, Instant lastModified) {
         if (header == null) {
             return false;
         }
@@ -166,7 +166,11 @@ final class StaticFiles implements Handler {
     }
 
     static String contentType(Path file) {
-        String name = file.getFileName().toString();
+        return contentType(file.getFileName().toString());
+    }
+
+    /** The content type for a file name, from its extension. */
+    static String contentType(String name) {
         int dot = name.lastIndexOf('.');
         if (dot < 0 || dot == name.length() - 1) {
             return DEFAULT_CONTENT_TYPE;

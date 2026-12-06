@@ -300,6 +300,58 @@ public final class Volt implements AutoCloseable {
      * @throws IllegalArgumentException if the prefix is invalid or the directory does not exist
      */
     public Volt staticFiles(String prefix, Path directory, RouteOption... options) {
+        staticRoutePath(prefix);
+        var handler = new StaticFiles(directory);
+        return get(staticRoutePath(prefix), handler, options);
+    }
+
+    /**
+     * Serves the class path resources below {@code root} under the URL {@code prefix},
+     * for {@code GET} and {@code HEAD}, using the current thread's context class loader.
+     * Use it to ship a web UI inside the application jar:
+     * {@code staticResources("/", "public", Auth.none())} answers {@code /app.js} with
+     * the resource {@code public/app.js}, from a class path directory such as
+     * {@code target/classes} or from inside a jar.
+     *
+     * <p>Behaves like {@link #staticFiles(String, Path, RouteOption...)}: the same
+     * headers, {@code 304} handling, {@code index.html} for directories, no listings,
+     * and {@code 404} for dot segments, dotfiles, and symbolic links that lead outside
+     * the root. {@code Last-Modified} is sent when the class path entry records a time.
+     *
+     * @param prefix  the URL prefix, such as {@code /assets}, or {@code /} for the root
+     * @param root    a resource directory such as {@code public} or {@code /static/web};
+     *                the class path root itself is refused, because it holds classes and
+     *                configuration
+     * @param options route options, as for {@link #get(String, Handler, RouteOption...)}
+     * @throws IllegalArgumentException if the prefix or root is invalid, or the root is not
+     *                                  on the class path
+     * @see #staticResources(String, String, ClassLoader, RouteOption...)
+     */
+    public Volt staticResources(String prefix, String root, RouteOption... options) {
+        ClassLoader loader = Thread.currentThread().getContextClassLoader();
+        return staticResources(prefix, root, loader != null ? loader : Volt.class.getClassLoader(), options);
+    }
+
+    /**
+     * Serves the resources below {@code root} that {@code loader} finds, under the URL
+     * {@code prefix}. Resources from directories and jar files are served; other URL
+     * schemes answer {@code 404}. See
+     * {@link #staticResources(String, String, RouteOption...)}.
+     *
+     * @param prefix  the URL prefix, such as {@code /assets}, or {@code /} for the root
+     * @param root    a resource directory such as {@code public}; not the class path root
+     * @param loader  the class loader to look resources up with
+     * @param options route options, as for {@link #get(String, Handler, RouteOption...)}
+     * @throws IllegalArgumentException if the prefix or root is invalid, or the root is not
+     *                                  found by {@code loader}
+     */
+    public Volt staticResources(String prefix, String root, ClassLoader loader, RouteOption... options) {
+        String path = staticRoutePath(prefix);
+        var handler = new StaticResources(root, Objects.requireNonNull(loader, "loader"));
+        return get(path, handler, options);
+    }
+
+    private static String staticRoutePath(String prefix) {
         PathPattern pattern = PathPattern.compile(prefix);
         if (pattern.wildcard() || prefix.indexOf('{') >= 0 || prefix.indexOf('}') >= 0) {
             throw new IllegalArgumentException("static files prefix must not contain a wildcard or parameter");
@@ -307,8 +359,7 @@ public final class Volt implements AutoCloseable {
         if (prefix.length() > 1 && prefix.endsWith("/")) {
             throw new IllegalArgumentException("static files prefix must not end with '/'");
         }
-        var handler = new StaticFiles(directory);
-        return get(prefix.equals("/") ? "/*" : prefix + "/*", handler, options);
+        return prefix.equals("/") ? "/*" : prefix + "/*";
     }
 
     public Volt path(String prefix, Consumer<RouteGroup> routes) {

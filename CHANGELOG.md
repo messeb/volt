@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `Volt.staticResources(prefix, root, options...)` and
+  `staticResources(prefix, root, classLoader, options...)` serve class path
+  resources below `root`, from directories and from inside jars, with the same
+  headers, `304` handling, `index.html` for directories, and `404` rules as
+  `staticFiles`. The class path root is refused as a root.
+
 ## [1.3.0] - 2026-12-06
 
 ### Added
