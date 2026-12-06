@@ -96,7 +96,8 @@ Three workflows own the process; nothing is versioned or tagged by hand.
 
 1. **Prepare Release** — dispatch with `version` (`1.2.0`). Cuts
    `release/1.2.0` from `main`, sets the `pom.xml` version to `1.2.0-rc`, and
-   pushes the branch. Refuses to run if another release branch is still open.
+   pushes the branch. Refuses to run if another release branch is still open;
+   a `release/X.Y.Z` branch whose `vX.Y.Z` tag exists counts as released.
 2. **PR** — runs on every pull request and on every push to `release/**`. On a
    release branch it deletes the previous `1.2.0-rc` package version and
    redeploys, so exactly one release candidate exists per version. Merge

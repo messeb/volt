@@ -60,10 +60,23 @@ jobs:
             exit 1
           fi
 
+      # A release branch whose vX.Y.Z tag exists has been released: the Release
+      # workflow tags it last. A leftover branch like that is not an open
+      # release, so it does not block the next one.
       - name: Check no other release branch is open
         run: |
-          open="$(git ls-remote --heads origin 'refs/heads/release/*' \
-            | sed 's#.*refs/heads/##')"
+          open=""
+          while read -r branch; do
+            [[ -z "$branch" ]] && continue
+            version="${branch#release/}"
+            if git ls-remote --exit-code --tags origin "refs/tags/v$version" \
+              >/dev/null 2>&1; then
+              echo "$branch is already released as v$version, ignoring it"
+            else
+              open+="$branch "
+            fi
+          done < <(git ls-remote --heads origin 'refs/heads/release/*' \
+            | sed 's#.*refs/heads/##')
           if [[ -n "$open" ]]; then
             echo "::error::close the open release branch first: $open"
             exit 1

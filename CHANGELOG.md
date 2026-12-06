@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Prepare Release no longer refuses to cut a release because of a leftover
+  `release/X.Y.Z` branch whose `vX.Y.Z` tag already exists.
 - `examples/QuickStart.java` now starts with `java examples/QuickStart.java`.
   The JDK source launcher ran the `Greeting` record, the first type in the
   file, and failed with "can't find main(String[]) method".
