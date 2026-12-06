@@ -25,7 +25,8 @@ Volt.create()
   `options`, with `{name}` path parameters, trailing wildcards, and route
   groups.
 - **Request data without ceremony** — path, query, header, form, and bounded
-  body access from a single `Context`.
+  body access from a single `Context`, with typed path and query numbers that
+  answer `400` when malformed.
 - **Authentication as a route option** — API key and bearer schemes, no
   configuration files.
 - **JSON in the core** — a dependency-free codec behind a `JsonCodec`
@@ -220,13 +221,23 @@ var app = Volt.port(8080)
         "active", ctx.queryBool("active", true))))
     .get("/files/*", ctx -> ctx.text(ctx.path("*")))
     .path("/api/v1", api -> api
-        .get("/items/{id}", ctx -> ctx.text(ctx.pathRequired("id"))))
+        .get("/items/{id}", ctx -> ctx.text(ctx.pathRequired("id")))
+        .get("/orders/{id}", ctx -> ctx.json(Map.of(
+            "id", ctx.pathLong("id"),
+            "page", ctx.queryInt("page", 1)))))
     .post("/form", ctx -> ctx.text(ctx.formParam("email")));
 ```
 
 Request helpers include `header`, `headerRequired`, `contentType`, `userAgent`,
 `bearerToken`, `bodyBytes`, and `bodyString`. Missing required values and invalid
-typed query parameters automatically become JSON `400` responses.
+typed parameters automatically become JSON `400` responses.
+
+Typed numbers: `pathInt` and `pathLong` read a path parameter, `queryInt` and
+`queryLong` a query parameter with a fallback. They accept an optional sign and
+ASCII digits only, answer `400` for anything else or for values out of range
+(never a silent wrap), and the error names the parameter, not the value.
+`/orders/abc` is a `400`, where `Long.parseLong(ctx.path("id"))` would be a
+`500`.
 Each `Context` is request-confined: use it only during its handler/middleware
 chain, and do not retain it or share it with application-created threads.
 
