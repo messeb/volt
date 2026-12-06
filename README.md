@@ -80,6 +80,38 @@ GitHub Packages requires Maven credentials. Configure a `github` server in
 `~/.m2/settings.xml` using your GitHub username and a token with
 `read:packages`. Never commit that token.
 
+### Without a token
+
+Every [GitHub Release](https://github.com/messeb/volt/releases) carries the
+jar and its SHA-256 checksum, and release assets download without a token.
+With JDK 21+ and nothing else, fetch the jar and the quick start, then run it:
+
+<!-- release-download:start -->
+```bash
+curl -fLO https://github.com/messeb/volt/releases/download/v1.0.0/volt-1.0.0.jar
+```
+
+```bash
+curl -fLO https://github.com/messeb/volt/releases/download/v1.0.0/volt-1.0.0.jar.sha256
+```
+
+```bash
+sha256sum -c volt-1.0.0.jar.sha256
+```
+
+```bash
+curl -fLO https://raw.githubusercontent.com/messeb/volt/v1.0.0/examples/QuickStart.java
+```
+
+```bash
+API_KEY=change-me java -cp volt-1.0.0.jar QuickStart.java
+```
+<!-- release-download:end -->
+
+On macOS, check the jar with `shasum -a 256 -c volt-*.jar.sha256` instead.
+The jar works with `javac` and `java -cp`, or as a local dependency in any
+build tool.
+
 ## Quick start
 
 One file: a public health check and an endpoint protected by an API key. This

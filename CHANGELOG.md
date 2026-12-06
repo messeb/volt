@@ -14,9 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   it on every pull request in a clean container.
 - The README quick start shows how to run the example from a clone, without a
   GitHub Packages token.
+- Every GitHub Release carries `volt-X.Y.Z.jar` and its SHA-256 checksum.
+  Release assets download without a token, and the README's "Without a token"
+  section runs the quick start with the downloaded jar and `java`.
 
 ### Fixed
 
+- Prepare Release no longer refuses to cut a release because of a leftover
+  `release/X.Y.Z` branch whose `vX.Y.Z` tag already exists.
 - `examples/QuickStart.java` now starts with `java examples/QuickStart.java`.
   The JDK source launcher ran the `Greeting` record, the first type in the
   file, and failed with "can't find main(String[]) method".

@@ -96,15 +96,20 @@ Three workflows own the process; nothing is versioned or tagged by hand.
 
 1. **Prepare Release** — dispatch with `version` (`1.2.0`). Cuts
    `release/1.2.0` from `main`, sets the `pom.xml` version to `1.2.0-rc`, and
-   pushes the branch. Refuses to run if another release branch is still open.
+   pushes the branch. Refuses to run if another release branch is still open;
+   a `release/X.Y.Z` branch whose `vX.Y.Z` tag exists counts as released.
 2. **PR** — runs on every pull request and on every push to `release/**`. On a
    release branch it deletes the previous `1.2.0-rc` package version and
    redeploys, so exactly one release candidate exists per version. Merge
    fixes into `release/1.2.0` and repeat until the candidate is good.
 3. **Release** — dispatch with the same `version`. Bumps `1.2.0-rc` to `1.2.0`,
-   stamps `CHANGELOG.md`, publishes `net.messeb:volt:1.2.0` to GitHub Packages,
-   creates the annotated tag `v1.2.0` and a GitHub Release marked latest, then
-   opens a pull request back to `main`.
+   stamps `CHANGELOG.md` and the README install snippets, publishes
+   `net.messeb:volt:1.2.0` to GitHub Packages, creates the annotated tag
+   `v1.2.0` and a GitHub Release marked latest with `volt-1.2.0.jar` and its
+   SHA-256 checksum attached, then opens a pull request back to `main`.
+
+Volt is distributed on GitHub only: GitHub Packages for build tools and GitHub
+Release assets for direct downloads. It is not published to Maven Central.
 
 Merging that pull request closes out the release branch, which may then be
 deleted.

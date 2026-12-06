@@ -140,6 +140,21 @@ jobs:
               raise SystemExit(
                   f"expected one install version in README.md, replaced {count}"
               )
+
+          # Every version in the token-free download block names this release.
+          block = re.compile(
+              r"(<!-- release-download:start -->)(.*?)(<!-- release-download:end -->)",
+              re.DOTALL,
+          )
+          match = block.search(text)
+          if match is None:
+              raise SystemExit("README.md has no release-download block")
+          body, stamped = re.subn(
+              r"\d+\.\d+\.\d+(?:-rc)?", version, match.group(2)
+          )
+          if stamped == 0:
+              raise SystemExit("release-download block names no version")
+          text = text[: match.start(2)] + body + text[match.end(2) :]
           path.write_text(text, encoding="utf-8")
           print(f"README install version set to {version}")
           PY
@@ -165,6 +180,18 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # Release assets download without a token, unlike GitHub Packages, so
+      # the jar on the release is the zero-setup way to try a version.
+      - name: Prepare release assets
+        run: |
+          jar="target/volt-$VERSION.jar"
+          if [[ ! -f "$jar" ]]; then
+            echo "::error::$jar was not built"
+            exit 1
+          fi
+          (cd target && sha256sum "volt-$VERSION.jar" > "volt-$VERSION.jar.sha256")
+          cat "target/volt-$VERSION.jar.sha256"
+
       - name: Create annotated tag
         run: |
           git tag --annotate "v$VERSION" --message "Release $VERSION"
@@ -180,7 +207,9 @@ jobs:
             --target "release/$VERSION" \
             --title "v$VERSION" \
             --latest \
-            "${notes_args[@]}"
+            "${notes_args[@]}" \
+            "target/volt-$VERSION.jar" \
+            "target/volt-$VERSION.jar.sha256"
 
       # Opened with the PAT: repositories forbid GITHUB_TOKEN from creating
       # pull requests by default, and no permissions block can grant it. A
@@ -220,5 +249,6 @@ jobs:
             echo
             echo "- Tag \`v$VERSION\` created and marked latest"
             echo "- \`net.messeb:volt:$VERSION\` published to GitHub Packages"
+            echo "- \`volt-$VERSION.jar\` and its SHA-256 attached to the release"
             echo "- Pull request opened against \`main\`"
           } >> "$GITHUB_STEP_SUMMARY"

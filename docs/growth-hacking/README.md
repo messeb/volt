@@ -12,6 +12,33 @@ agent generating code for Volt, or a maintainer choosing what to work on next.
 
 Most recent first. Each entry says what changed and what it taught.
 
+### 2026-12-06: GitHub-only distribution, token-free download (1.0.1)
+
+Issue [#29](https://github.com/messeb/volt/issues/29).
+
+- **Decision (maintainer).** Volt is distributed on GitHub only: GitHub
+  Packages for Maven and Gradle builds, GitHub Releases for downloads. Maven
+  Central is out of scope. The Maven Central idea is gone from the ranking, and
+  open question 2 is answered.
+- **Consequence.** GitHub Packages needs a token for every Maven or Gradle
+  install, public packages included. That friction stays for build-tool users
+  and is accepted. The plan now treats the release jar as the zero-setup path.
+- **Shipped.** The Release workflow attaches `volt-X.Y.Z.jar` and its SHA-256
+  checksum to every GitHub Release. Release assets download without a token.
+  The README's "Without a token" section runs the quick start with two
+  downloads and `java`: no token, no Maven, no clone. The Release workflow
+  stamps that section's version.
+- **Version.** Released as 1.0.1, a patch. Nothing since 1.0.0 changes the
+  public API: the example fix, the quickstart CI check, docs, and this
+  distribution change.
+- **New metric.** The GitHub REST API reports `download_count` per release
+  asset. That is a public, per-version adoption proxy that needs no telemetry
+  and no consent. Bots and CI also download, so read it as a trend, not a user
+  count.
+- **Next.** Idea 3, one "Limits" section in the README, is still the best next
+  task. After that, idea 4 (`llms.txt` and `SKILL.md`) can point agents at the
+  token-free jar.
+
 ### 2026-12-06: CI-tested quickstart (idea 1, ICE 504)
 
 Issue [#27](https://github.com/messeb/volt/issues/27), pull request
@@ -37,13 +64,11 @@ Issue [#27](https://github.com/messeb/volt/issues/27), pull request
   installing the JDK and Maven, and it does not cover the dependency path a real
   project takes: creating a GitHub token with `read:packages` and editing
   `~/.m2/settings.xml`. That step cannot run anonymously in CI, so it stays
-  unmeasured until Volt is on Maven Central (idea 2). The friction is probably
-  there, not in the 7 seconds measured here.
-- **Next.** Idea 3, one "Limits" section in the README (ICE 405), is the best
-  next task: cheap, needs no maintainer decision, and the quickstart check now
-  guards the README's code. Idea 2, Maven Central (ICE 432), ranks higher but
-  is blocked on open question 2 (signing and release ownership). Answering that
-  question unblocks the largest remaining activation fix.
+  unmeasured. The friction is probably there, not in the 7 seconds measured
+  here.
+- **Next.** Idea 3, one "Limits" section in the README (ICE 405), was named
+  the best next task. Superseded by the GitHub-only decision above, which came
+  first.
 
 ## 1. Summary
 
@@ -52,8 +77,10 @@ Issue [#27](https://github.com/messeb/volt/issues/27), pull request
 - Volt wins on four checkable claims: a JDK-only core with no runtime
   dependencies, auth as a route option, socket-free tests (`VoltTest`), and
   virtual threads on JDK 21.
-- The biggest growth blocker is installation, not features. Users must
-  configure a GitHub Packages token before the dependency resolves.
+- The biggest growth blocker is installation, not features. Maven and Gradle
+  users must configure a GitHub Packages token before the dependency resolves.
+  Volt stays on GitHub only (decision of 2026-12-06), so the token-free path is
+  the jar attached to each GitHub Release.
 - Agents are a real audience, but the value of agent-readable docs is a
   hypothesis to test, not a proven channel.
 - DDD is a documentation and example track for now. The code has no DDD
@@ -72,9 +99,11 @@ Facts taken from the repository (`README.md`, `CHANGELOG.md`):
   logging, metrics, and TLS configuration. The startup, heap, throughput, and
   jar-size figures are "targets, not verified guarantees", and the current core
   jar is above the size target.
-- Installation requires GitHub Packages credentials, not Maven Central.
-  Trying the quick start from a clone needs no credentials, and CI checks that
-  path on every pull request (see Progress).
+- Distribution is GitHub only. Maven and Gradle installs use GitHub Packages
+  and need a token. From 1.0.1, every GitHub Release also carries the jar, which
+  downloads without a token. Trying the quick start from a clone needs no
+  credentials either, and CI checks that path on every pull request (see
+  Progress).
 
 Growth implications:
 
@@ -168,7 +197,7 @@ Phase 30-60 probe tests it.
 
 | Channel | Cheap probe | Stop rule |
 | --- | --- | --- |
-| Install path (Maven Central or one copy-paste command) | Time install-to-first-200 in a clean container, before and after. | If time to 200 does not drop, the install step is not the bottleneck. |
+| Install path (release jar without a token, or one copy-paste `settings.xml` snippet for GitHub Packages) | Time install-to-first-200 in a clean container, before and after. | If time to 200 does not drop, the install step is not the bottleneck. |
 | `llms.txt` and one `SKILL.md` with CI-verified snippets | Run five fixed prompts (for example, "a bearer-protected endpoint returning 201") with and without the skill. Measure compile and test pass rate. | If the pass rate does not improve, keep the docs and drop the skill. |
 | Java community posts | One post with a real 40-line service and a clear limits section. | Track quickstart referrals; repeat only if the quickstart converts. |
 | Honest comparison page (Volt vs Javalin vs Spark) | Reproducible code for the same three endpoints in each framework. Show where Javalin wins. | Use Volt's own traffic to judge whether readers return. |
@@ -181,8 +210,9 @@ Phase 30-60 probe tests it.
   endpoint in a clean environment. Script it and run it on every release.
   *Done for the clone path:* `scripts/quickstart-check.sh` runs on every pull
   request. Baseline 6.7 s from cold build to first authenticated 200.
-- **Fixes, in order:** publish to Maven Central (or give one copy-paste command
-  for GitHub Packages); ~~make the quickstart a CI-tested file~~ (done,
+- **Fixes, in order:** ~~attach the jar to each GitHub Release for a
+  token-free path~~ (done in 1.0.1); give one copy-paste `settings.xml` snippet
+  for GitHub Packages; ~~make the quickstart a CI-tested file~~ (done,
   [#28](https://github.com/messeb/volt/pull/28)); merge the repeated caveats
   into one "Limits" section.
 - **Retention signals:** a second release upgraded in a dependent project;
@@ -193,10 +223,11 @@ Phase 30-60 probe tests it.
 ## 10. Metrics
 
 - **North star:** weekly active Volt projects, meaning projects that resolved
-  Volt and built successfully in the last seven days. Proxies: Maven Central
-  download statistics once the artifact is there (*assumption*: the platform
-  publishes them; check), and opt-in version-check pings only if the maintainer
-  chooses to add them.
+  Volt and built successfully in the last seven days. Proxies: the
+  `download_count` of each release asset from the GitHub REST API (public, per
+  version, from 1.0.1); the download total on the GitHub Packages page
+  (*assumption*: shown there but not exposed by the API; check); and opt-in
+  version-check pings only if the maintainer chooses to add them.
 - **Supporting metrics:**
   1. Clean-room time to first authenticated 200, per release. Baseline
      2026-12-06, clone path: 6.7 s (job summary of the `quickstart` CI job).
@@ -215,7 +246,7 @@ judgement, not measurements.
 | Rank | Idea | Impact | Confidence | Ease | ICE | Why |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | CI-tested quickstart that runs in a clean container | 7 | 8 | 9 | 504 | Removes the largest unverified claim in the funnel. **Done** ([#28](https://github.com/messeb/volt/pull/28)); found and fixed a broken example. |
-| 2 | Publish to Maven Central; drop the GitHub token step | 9 | 8 | 6 | 432 | Largest install-friction fix; costs release plumbing. |
+| 2 | Attach the jar to each GitHub Release for a token-free download | 7 | 8 | 9 | 504 | Replaces Maven Central, which is out of scope: Volt stays on GitHub. Fixes the try-it path, not the Maven or Gradle path. **Done** (1.0.1). |
 | 3 | Consolidate the README into one "Limits" section; verified claims only | 5 | 9 | 9 | 405 | Cheap trust gain; also helps agents extract facts. |
 | 4 | `llms.txt` and one `SKILL.md` with verified snippets | 8 | 6 | 8 | 384 | Targets the agent persona directly; weak consumption data, so probe it. |
 | 5 | Honest comparison page with reproducible code | 6 | 6 | 7 | 252 | Gives a reason to choose Volt on stated facts. |
@@ -255,15 +286,17 @@ this draft. Confirm before acting.
 
 **Days 0-30: measure and remove friction.**
 - ~~Script the clean-room run that times install to first authenticated
-  200.~~ Done for the clone path; the dependency path waits on Maven Central.
+  200.~~ Done for the clone path. The GitHub Packages path needs a token and
+  stays unmeasured in CI.
 - ~~Make the quickstart a CI-tested file.~~ Done.
 - Consolidate the README caveats into one "Limits" section.
-- Decide on Maven Central publication.
+- ~~Decide on the distribution channel.~~ Decided: GitHub only (Packages and
+  Releases).
 - Learn: how long install and first request really take, and whether a
   stranger can complete the quickstart.
 
 **Days 30-60: one structural fix and the agent probe.**
-- Publish to Maven Central, if approved.
+- ~~Attach the jar to every GitHub Release.~~ Done in 1.0.1.
 - Add `llms.txt` and one `SKILL.md`.
 - Run the five-prompt agent benchmark with and without the skill. Publish the
   results, including negative ones.
@@ -298,8 +331,8 @@ this draft. Confirm before acting.
 
 1. **Telemetry.** Is any opt-in usage signal acceptable, and with what consent
    flow? Without it, the north star is a proxy only.
-2. **Maven Central.** Is publishing there in scope, and who owns signing and
-   release?
+2. **Distribution.** *Answered 2026-12-06:* GitHub only, GitHub Packages and
+   GitHub Releases. Maven Central is out of scope.
 3. **Primary audience.** Internal tools and teaching, or external product
    adoption? The answer changes the channel plan.
 4. **DDD.** Should Volt carry DDD primitives, or only document a layering
