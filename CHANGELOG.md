@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-07
+
 ### Added
 
 - `Volt.trailingSlash(TrailingSlash)` handles `/users/` when only `/users` is
@@ -185,7 +187,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The branded public entry point is `Volt`, with `create()`, `create(int)`, and
   `port(int)` factories.
 
-[Unreleased]: https://github.com/messeb/volt/compare/v1.11.0...HEAD
+[Unreleased]: https://github.com/messeb/volt/compare/v1.12.0...HEAD
+[1.12.0]: https://github.com/messeb/volt/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/messeb/volt/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/messeb/volt/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/messeb/volt/compare/v1.8.0...v1.9.0
