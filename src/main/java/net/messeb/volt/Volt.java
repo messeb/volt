@@ -240,7 +240,8 @@ public final class Volt implements AutoCloseable {
 
     /**
      * Compresses response bodies held in memory ({@code text}, {@code html},
-     * {@code json}, {@code bytes}) with gzip when the request's {@code Accept-Encoding}
+     * {@code json}, {@code bytes}), static files, and class path resources with gzip
+     * when the request's {@code Accept-Encoding}
      * accepts it, the body has at least {@code minimumBytes} bytes, and its
      * {@code Content-Type} is text, JSON, XML, JavaScript, or SVG. Any status with a
      * body qualifies, error responses included.
@@ -252,8 +253,14 @@ public final class Volt implements AutoCloseable {
      * response is sent as is when the handler sets {@code Content-Encoding} or
      * {@code Cache-Control: no-transform}, when its body is empty, or when gzip would
      * not make it smaller. A strong {@code ETag} becomes weak when the body is
-     * compressed, because the bytes differ. Static files and class path resources are
-     * not compressed, and request bodies are never decompressed.
+     * compressed, because the bytes differ. Request bodies are never decompressed.
+     *
+     * <p>Static files and class path resources of the same types and size are gzipped
+     * while they stream, with bounded memory, so they are sent without
+     * {@code Content-Length}; {@code HEAD} answers with the same headers, and
+     * {@code 304} stays bodyless. A streamed body cannot be compared with its gzip size
+     * first, so an incompressible file of a text type can grow slightly. A class path
+     * resource whose length is unknown is sent as is.
      *
      * <p>Compressing a response that reflects request input next to a secret, such as
      * a CSRF token, can leak the secret through the response size (BREACH). Send such

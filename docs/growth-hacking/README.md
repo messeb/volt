@@ -12,6 +12,33 @@ agent generating code for Volt, or a maintainer choosing what to work on next.
 
 Most recent first. Each entry says what changed and what it taught.
 
+### 2026-12-07: compression for static files and class path resources (maintainer issue)
+
+Issue [#87](https://github.com/messeb/volt/issues/87), opened by the
+maintainer as the second slice of #82 (section 11, idea 25), and implemented
+on request rather than picked by an ICE pass.
+
+- **Shipped.** `compression()` now also gzips `staticFiles` and
+  `staticResources` responses of the same compressible types and minimum size.
+  The body is gzipped while it streams (a 64 KiB buffer and one `Deflater`), so
+  large bundles are never buffered; a gzipped file has no `Content-Length`,
+  `HEAD` answers with the same headers as `GET`, and `304` stays bodyless.
+  `Vary: Accept-Encoding`, `no-transform`, an existing `Content-Encoding`, and
+  strong `ETag`s are handled as for in-memory bodies. Traversal, dotfile, and
+  symlink protections are unchanged.
+- **What it taught.** The size check has to wait until the file or resource is
+  opened, so eligibility is decided in two steps: headers when the response is
+  chosen, length at commit. Streaming cannot compare the gzip size first, so a
+  text file that does not compress can grow by a few bytes; that is
+  documented, not hidden. The mutation check (minimum off, `finish()` off,
+  eligibility off) turned the matching tests red.
+- **Version.** The issue proposed a patch; the maintainer asked for 1.13.0, a
+  minor, because the default behaviour of an existing option changes for
+  static assets.
+- **Next.** The release-branch Maven cache fix landed in
+  [#107](https://github.com/messeb/volt/pull/107); this release is its first
+  test. Then health check (162) or the docs track (ideas 3 and 4).
+
 ### 2026-12-07: trailing slash handling (growth loop, eleventh run)
 
 Issue [#99](https://github.com/messeb/volt/issues/99). Eleventh pass of the
@@ -1215,7 +1242,7 @@ judgement, not measurements.
 | 22 | Multipart form uploads | 6 | 6 | 3 | 108 | Javalin `UploadedFile`, Express via `multer`; a hostile-input parser with size, count, and temp-file limits, so a large surface. |
 | 23 | Download header (`res.attachment` equivalent) | 4 | 7 | 9 | 252 | Express `res.attachment` and `res.download`; hand-built `Content-Disposition` invites parameter injection and broken non-ASCII names. **Done** ([#77](https://github.com/messeb/volt/issues/77)) as `ctx.attachment(...)`. |
 | 24 | Content negotiation (`req.accepts`, `res.format`) | 4 | 7 | 8 | 224 | Express built-ins; hand-written `Accept` checks ignore `q=0` and forget `Vary`. Rescored 2026-12-06 (ninth run). **Done** ([#88](https://github.com/messeb/volt/issues/88)) as `ctx.accepts(...)` and `NotAcceptable`. |
-| 25 | Compression for static files and class path resources | 4 | 6 | 5 | 120 | Second slice of #82: JS and CSS are the largest compressible bodies, but they stream, so it needs a streamed gzip path or cached `.gz` siblings. |
+| 25 | Compression for static files and class path resources | 4 | 6 | 5 | 120 | Second slice of #82: JS and CSS are the largest compressible bodies, but they stream, so it needs a streamed gzip path or cached `.gz` siblings. **Done** ([#87](https://github.com/messeb/volt/issues/87)) as streamed gzip inside `compression()`. |
 | 26 | Client address behind a trusted proxy (`trust proxy`, `req.ip`) | 4 | 5 | 6 | 120 | Express `trust proxy`; spoofable unless the last proxy overwrites `X-Forwarded-For`, and client IPs are personal data (section 12). **Needs maintainer**, together with rate limiting (section 15, question 9). |
 | 27 | Typed path parameters (`pathInt`, `pathLong`, `queryLong`) answering `400` | 3 | 7 | 9 | 189 | Javalin `pathParamAsClass`, Jooby `ctx.path("id").intValue()`; a hand-written `parseInt` is a `500`. Rescored 2026-12-06 (tenth run). **Done** ([#94](https://github.com/messeb/volt/issues/94)), with ASCII-only digits. |
 | 28 | Trailing slash handling (`308` redirect or ignore) | 4 | 7 | 8 | 224 | Express `strict: false` by default, Javalin `ignoreTrailingSlashes`, Ktor `IgnoreTrailingSlash`, Spring `UrlHandlerFilter`; `/users/` was a `404`, or the `{id}` route with an empty id. **Done** ([#99](https://github.com/messeb/volt/issues/99)), `STRICT` stays the default. |
