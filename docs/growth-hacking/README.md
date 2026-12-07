@@ -35,9 +35,27 @@ on request rather than picked by an ICE pass.
 - **Version.** The issue proposed a patch; the maintainer asked for 1.13.0, a
   minor, because the default behaviour of an existing option changes for
   static assets.
-- **Next.** The release-branch Maven cache fix landed in
-  [#107](https://github.com/messeb/volt/pull/107); this release is its first
-  test. Then health check (162) or the docs track (ideas 3 and 4).
+- **Released.** [v1.13.0](https://github.com/messeb/volt/releases/tag/v1.13.0)
+  on 2026-12-07: feature PR [#108](https://github.com/messeb/volt/pull/108)
+  squash-merged, Prepare Release and Release started with
+  `repository_dispatch`, back-merge [#109](https://github.com/messeb/volt/pull/109)
+  (versions only) merged with a merge commit, and `v1.13.0` is reachable from
+  `main`. Verified as a stranger: the jar (138,256 bytes) and `.sha256`
+  downloaded without credentials, `sha256sum -c` passed, and a source-launcher
+  program run against the release jar over a real socket got a 105,000-byte
+  `app.js` as 315 gzip bytes with `Vary: Accept-Encoding` that decompressed to
+  the original, and the identity response with `Content-Length: 105000`
+  without `Accept-Encoding`.
+- **Release friction.** None. This was the first release after the Maven
+  cache fix ([#107](https://github.com/messeb/volt/pull/107)): the
+  `release/1.13.0` build logged `Cache restored from key: maven-…` through the
+  `restore-keys` fallback instead of `maven cache is not found`, and every job
+  passed on the first run.
+- **Metric baseline (read 2026-12-07).** Jar `download_count`: v1.13.0 0
+  (read right after the agent's own download; the counter lags), v1.12.0 3 (0 at the last reading),
+  v1.11.0 2. The rise on 1.12.0 matches the agent's own verification download.
+- **Next.** Health check (162) or the docs track (ideas 3 and 4); a streamed
+  response API (idea 29) would unblock server-sent events.
 
 ### 2026-12-07: trailing slash handling (growth loop, eleventh run)
 
