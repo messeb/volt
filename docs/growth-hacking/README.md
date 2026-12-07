@@ -62,7 +62,33 @@ recording 1.11.0 since `v1.11.0`).
   (IGNORE rewrite off, empty-parameter rule off, host guard off) turned the
   matching tests red each time.
 - **Version.** New public API, backward compatible: minor, 1.12.0.
-- **Next.** Health check (162) or the docs track (ideas 3 and 4). A streamed
+- **Released.** [v1.12.0](https://github.com/messeb/volt/releases/tag/v1.12.0)
+  on 2026-12-07: feature PR [#100](https://github.com/messeb/volt/pull/100)
+  squash-merged, Prepare Release and Release started with
+  `repository_dispatch`, back-merge [#102](https://github.com/messeb/volt/pull/102)
+  (versions only) merged with a merge commit, and `v1.12.0` is reachable from
+  `main`. Verified as a stranger: the jar (137,757 bytes) and `.sha256`
+  downloaded without credentials, `sha256sum -c` passed, and a source-launcher
+  program run against the release jar over a real socket got `308` with
+  `Location: /users?p=2` for `/users/?p=2` in `REDIRECT`, `200 list` for
+  `/users/` in `IGNORE` (with `/users/{id}` also registered), and `404` in the
+  default `STRICT`.
+- **Release friction.** The first in eleven runs that needed a human. The
+  push to `release/1.12.0` failed "Build and test" with Maven Central
+  `429 Too Many Requests`, so `1.12.0-rc` was not published; the scheduled run
+  stopped and opened [#101](https://github.com/messeb/volt/issues/101), the
+  maintainer re-ran the job, and the release finished in a follow-up. Root
+  cause: `setup-java` `cache: maven` keys on the `pom.xml` hash with no
+  fallback, and Prepare Release changes the version in `pom.xml`, so every
+  release branch starts with an empty Maven cache and downloads every plugin
+  from Central. Candidate fix (not done, CI change for the maintainer): an
+  `actions/cache` step with `restore-keys` so a miss restores `main`'s cache,
+  plus resolver retries.
+- **Metric baseline (read 2026-12-07).** Jar `download_count`: v1.12.0 0 (read
+  right after the agent's own download; the counter lags), v1.11.0 2, v1.10.0
+  2. No sign of external use yet.
+- **Next.** Fix the release-branch Maven cache so a 429 does not stop an
+  unattended release. Then health check (162) or the docs track (ideas 3 and 4). A streamed
   response API (`ctx.stream`, new idea 29) would unblock server-sent events and
   static-file compression.
 
