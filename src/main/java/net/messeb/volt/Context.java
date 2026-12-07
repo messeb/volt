@@ -25,6 +25,7 @@ import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.zip.GZIPOutputStream;
 
 public final class Context {
@@ -45,6 +46,8 @@ public final class Context {
     private byte[] responseBody;
     private Path responseFile;
     private URL responseResource;
+    private StreamWriter responseStream;
+    private InputStream responseInput;
     private boolean responseSelected;
     private boolean committed;
     private int streamCompressionMinimum = -1;
@@ -460,7 +463,7 @@ public final class Context {
         if (status < 200 || status > 599) {
             throw new IllegalArgumentException("response status must be between 200 and 599");
         }
-        if (bodyForbidden(status) && responseSelected && responseBody.length > 0) {
+        if (bodyForbidden(status) && responseSelected && (responseBody.length > 0 || responseStream != null)) {
             throw new IllegalStateException("status " + status + " must not include a response body");
         }
         this.status = status;
@@ -504,6 +507,54 @@ public final class Context {
 
     public Context empty() {
         return response(EMPTY, null);
+    }
+
+    /**
+     * Selects a streamed body: {@code writer} runs once, after filters and exception
+     * mappers, when the status and headers are sent, and writes the body chunked. Call
+     * {@code flush()} on the stream to push what was written so far to the client.
+     *
+     * <p>The writer does not run for {@code HEAD}. A streamed body has no
+     * {@code Content-Length}, is not tagged by {@link Volt#etags()}, and is not compressed
+     * by {@link Volt#compression()}. If the writer throws, or the client goes away, the
+     * connection is closed without ending the body, so the client can tell the response was
+     * cut off; nothing about the failure is written to the client. Closing the stream ends
+     * the writer's output, not the response, and writes after the writer returns fail.
+     *
+     * @param writer writes the body
+     * @param contentType the {@code Content-Type}, unless the response already has one
+     * @throws IllegalStateException if a body is already selected, the response is
+     *     committed, or the status does not allow a body
+     */
+    public Context stream(StreamWriter writer, String contentType) {
+        Objects.requireNonNull(writer, "writer");
+        validateHeader("Content-Type", contentType);
+        if (bodyForbidden(status)) {
+            throw new IllegalStateException("status " + status + " must not include a response body");
+        }
+        response(EMPTY, contentType);
+        responseStream = writer;
+        return this;
+    }
+
+    /**
+     * Selects {@code input} as a streamed body, see {@link #stream(StreamWriter, String)}.
+     * Volt always closes {@code input}: after it is sent, when the response is replaced
+     * (for example by an exception mapper) or not sent, and when this method throws.
+     *
+     * @param input the body, read to its end
+     * @param contentType the {@code Content-Type}, unless the response already has one
+     */
+    public Context stream(InputStream input, String contentType) {
+        Objects.requireNonNull(input, "input");
+        try {
+            stream(output -> input.transferTo(output), contentType);
+        } catch (RuntimeException failure) {
+            closeQuietly(input);
+            throw failure;
+        }
+        responseInput = input;
+        return this;
     }
 
     /**
@@ -645,6 +696,9 @@ public final class Context {
         responseBody = null;
         responseFile = null;
         responseResource = null;
+        closeQuietly(responseInput);
+        responseStream = null;
+        responseInput = null;
         responseSelected = false;
         streamCompressionMinimum = -1;
     }
@@ -666,6 +720,10 @@ public final class Context {
         }
 
         boolean head = method().equalsIgnoreCase("HEAD");
+        if (responseStream != null) {
+            commitStream(head || bodyForbidden);
+            return;
+        }
         if (responseFile != null && !bodyForbidden) {
             commitFile(head);
             return;
@@ -692,6 +750,45 @@ public final class Context {
             }
         } finally {
             exchange.close();
+        }
+    }
+
+    private void commitStream(boolean withoutBody) throws IOException {
+        StreamWriter writer = responseStream;
+        InputStream input = responseInput;
+        responseInput = null;
+        boolean aborted = false;
+        try {
+            Headers target = exchange.getResponseHeaders();
+            target.putAll(responseHeaders);
+            applyDefaultHeaders(target);
+            target.remove("Content-Length");
+            committed = true;
+            exchange.sendResponseHeaders(status, withoutBody ? -1 : 0);
+            if (!withoutBody) {
+                StreamOutput output = new StreamOutput(exchange.getResponseBody());
+                try {
+                    writer.write(output);
+                    output.close();
+                } catch (Throwable failure) {
+                    // Not closing the exchange leaves the body without its last chunk; the
+                    // server then drops the connection, so the client sees a cut-off body.
+                    aborted = true;
+                    output.close();
+                    if (failure instanceof VirtualMachineError || failure instanceof LinkageError) {
+                        throw (Error) failure;
+                    }
+                    if (failure instanceof InterruptedException) {
+                        Thread.currentThread().interrupt();
+                    }
+                    throw new StreamAborted(output.clientGone(), failure);
+                }
+            }
+        } finally {
+            closeQuietly(input);
+            if (!aborted) {
+                exchange.close();
+            }
         }
     }
 
@@ -784,7 +881,7 @@ public final class Context {
      */
     void applyEtag() {
         if (committed || !responseSelected || status != 200
-                || responseFile != null || responseResource != null) {
+                || responseFile != null || responseResource != null || responseStream != null) {
             return;
         }
         String requestMethod = method();
@@ -814,7 +911,7 @@ public final class Context {
      * response could have been compressed.
      */
     void applyCompression(int minimumBytes) {
-        if (committed || !responseSelected || bodyForbidden(status)
+        if (committed || !responseSelected || responseStream != null || bodyForbidden(status)
                 || responseHeaders.containsKey("Content-Encoding")
                 || !Compression.compressible(responseHeaders.getFirst("Content-Type"))
                 || Compression.noTransform(responseHeaders.get("Cache-Control"))) {
@@ -1068,5 +1165,120 @@ public final class Context {
 
     private static boolean bodyForbidden(int status) {
         return status == 204 || status == 205 || status == 304;
+    }
+
+    private static void closeQuietly(InputStream input) {
+        if (input == null) {
+            return;
+        }
+        try {
+            input.close();
+        } catch (IOException | RuntimeException ignored) {
+            // The body is already chosen or discarded; a failing close changes nothing.
+        }
+    }
+
+    /** A streamed body that failed after its headers were sent; the connection must be dropped. */
+    static final class StreamAborted extends IllegalStateException {
+        private final boolean clientGone;
+
+        StreamAborted(boolean clientGone, Throwable cause) {
+            super("streamed response was aborted after its headers were sent", cause);
+            this.clientGone = clientGone;
+        }
+
+        boolean clientGone() {
+            return clientGone;
+        }
+    }
+
+    /**
+     * The stream handed to a {@link StreamWriter}: {@code close()} only ends the writer's
+     * output, writes after the writer returns fail, and a failed write to the client is
+     * remembered so the abort can be logged as a disconnect.
+     */
+    private static final class StreamOutput extends OutputStream {
+        private final OutputStream target;
+        private final ReentrantLock lock = new ReentrantLock();
+        private boolean open = true;
+        private boolean clientGone;
+
+        StreamOutput(OutputStream target) {
+            this.target = target;
+        }
+
+        @Override
+        public void write(int value) throws IOException {
+            lock.lock();
+            try {
+                ensureOpen();
+                try {
+                    target.write(value);
+                } catch (IOException failure) {
+                    clientGone = true;
+                    throw failure;
+                }
+            } finally {
+                lock.unlock();
+            }
+        }
+
+        @Override
+        public void write(byte[] bytes, int offset, int length) throws IOException {
+            Objects.checkFromIndexSize(offset, length, bytes.length);
+            lock.lock();
+            try {
+                ensureOpen();
+                try {
+                    target.write(bytes, offset, length);
+                } catch (IOException failure) {
+                    clientGone = true;
+                    throw failure;
+                }
+            } finally {
+                lock.unlock();
+            }
+        }
+
+        @Override
+        public void flush() throws IOException {
+            lock.lock();
+            try {
+                ensureOpen();
+                try {
+                    target.flush();
+                } catch (IOException failure) {
+                    clientGone = true;
+                    throw failure;
+                }
+            } finally {
+                lock.unlock();
+            }
+        }
+
+        @Override
+        public void close() {
+            lock.lock();
+            try {
+                open = false;
+            } finally {
+                lock.unlock();
+            }
+        }
+
+        boolean clientGone() {
+            lock.lock();
+            try {
+                return clientGone;
+            } finally {
+                lock.unlock();
+            }
+        }
+
+        private void ensureOpen() throws IOException {
+            if (!open) {
+                throw new IOException("streamed response body is closed");
+            }
+        }
     }
 }

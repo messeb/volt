@@ -18,7 +18,7 @@ Read them in order for a tour, or jump to what you need.
 | --- | --- |
 | [Routing and request data](routing.md) | Routes, path parameters, wildcards, groups, query, headers, forms, bodies, typed numbers, limits, trailing slashes |
 | [JSON](json.md) | The built-in codec, strict decoding, bringing Jackson or Gson |
-| [Responses](responses.md) | `text`, `html`, `json`, `bytes`, redirects, downloads, content negotiation |
+| [Responses](responses.md) | `text`, `html`, `json`, `bytes`, streamed bodies, redirects, downloads, content negotiation |
 | [Middleware](middleware.md) | `before` and `after` filters, short-circuiting, route options |
 | [Errors](errors.md) | HTTP exceptions, exception mappers, what an error response keeps |
 
