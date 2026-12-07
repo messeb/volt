@@ -108,6 +108,18 @@ final class PathPattern {
         return new Match(Map.copyOf(parameters));
     }
 
+    /**
+     * True if this pattern would bind a parameter to the empty segment that a trailing
+     * slash leaves at the end of {@code path}.
+     */
+    boolean bindsEmptyFinalParameter(RequestPath path) {
+        if (wildcard || segments.isEmpty() || path.segments().size() != segments.size()) {
+            return false;
+        }
+        return segments.get(segments.size() - 1).type() == SegmentType.PARAMETER
+                && path.segments().get(path.segments().size() - 1).isEmpty();
+    }
+
     String source() {
         return source;
     }
@@ -168,6 +180,21 @@ final class PathPattern {
                 decoded.add(decodeSegment(segment));
             }
             return new RequestPath(value, List.copyOf(decoded));
+        }
+
+        /**
+         * The same path without one trailing slash, or {@code null} if it has none, has
+         * more than one, or would start with {@code //} or {@code /\}.
+         */
+        RequestPath withoutTrailingSlash() {
+            if (value.length() < 2 || !value.endsWith("/")) {
+                return null;
+            }
+            String stripped = value.substring(0, value.length() - 1);
+            if (stripped.endsWith("/") || stripped.startsWith("//") || stripped.startsWith("/\\")) {
+                return null;
+            }
+            return new RequestPath(stripped, List.copyOf(segments.subList(0, segments.size() - 1)));
         }
 
         private static String decodeSegment(String value) {

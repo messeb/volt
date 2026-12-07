@@ -22,8 +22,8 @@ Volt.create()
 ## Features
 
 - **Fluent routing** — `get`, `post`, `put`, `delete`, `patch`, `head`, and
-  `options`, with `{name}` path parameters, trailing wildcards, and route
-  groups.
+  `options`, with `{name}` path parameters, trailing wildcards, route
+  groups, and opt-in trailing slash handling (`308` redirect or ignore).
 - **Request data without ceremony** — path, query, header, form, and bounded
   body access from a single `Context`, with typed path and query numbers that
   answer `400` when malformed.
@@ -263,6 +263,30 @@ Body and header limits bound raw bytes, not JSON/form token counts or expanded
 object graphs, and Volt does not configure a request-line limit. Internet-facing
 deployments should enforce request-line/body limits at a reverse proxy and apply
 application-level collection/parameter limits for untrusted payloads.
+
+### Trailing slashes
+
+By default `/users/` and `/users` are different paths, so `GET /users/` is a
+`404` when only `/users` is registered. Choose what happens instead:
+
+```java
+Volt.port(8080)
+    .trailingSlash(TrailingSlash.REDIRECT) // or TrailingSlash.IGNORE
+    .get("/users", ctx -> ctx.json(List.of()));
+```
+
+- `REDIRECT` answers `308 Permanent Redirect` to `/users`, keeping the query
+  string. A `308` keeps the method and body, so a `POST` stays a `POST`.
+- `IGNORE` routes `/users/` as `/users`, like Express's default. Before and
+  after filters see the same path as the route, so a filter on `/admin` also
+  guards `/admin/`.
+
+Only one trailing slash is removed, and a route that matches the path as is
+(such as `staticFiles` answering `/assets/` with `index.html`) always wins.
+A path parameter never matches the empty segment after the slash in these
+modes, so `/users/` reaches `/users`, not `/users/{id}` with an empty `id`. A
+redirect target that would start with `//` or `/\` (another host, to a
+browser) is never sent.
 
 ## Authentication
 

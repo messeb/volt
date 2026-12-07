@@ -65,6 +65,7 @@ public final class Volt implements AutoCloseable {
     private volatile String requestIdHeader;
     private volatile boolean etags;
     private volatile int compressionMinimumBytes = -1;
+    private volatile TrailingSlash trailingSlash = TrailingSlash.STRICT;
     private volatile State state = State.NEW;
     private volatile HttpServer transport;
     private ExecutorService executor;
@@ -269,6 +270,26 @@ public final class Volt implements AutoCloseable {
         synchronized (lifecycleLock) {
             requireNew("compression");
             compressionMinimumBytes = minimumBytes;
+        }
+        return this;
+    }
+
+    /**
+     * Sets what happens to a request path that ends in {@code /} when no route matches it
+     * but a route matches it without the slash: {@link TrailingSlash#STRICT} answers
+     * {@code 404} (the default), {@link TrailingSlash#REDIRECT} answers {@code 308} to the
+     * path without the slash, and {@link TrailingSlash#IGNORE} routes it as that path. A
+     * later call replaces the mode.
+     *
+     * @param mode the trailing slash mode
+     * @throws NullPointerException if {@code mode} is {@code null}
+     * @throws IllegalStateException after {@link #start()}
+     */
+    public Volt trailingSlash(TrailingSlash mode) {
+        Objects.requireNonNull(mode, "mode");
+        synchronized (lifecycleLock) {
+            requireNew("trailing slash handling");
+            trailingSlash = mode;
         }
         return this;
     }
@@ -680,6 +701,12 @@ public final class Volt implements AutoCloseable {
             try {
                 validateHeaders(exchange);
                 requestPath = PathPattern.RequestPath.parse(context.uri().getRawPath());
+                if (trailingSlash == TrailingSlash.IGNORE) {
+                    PathPattern.RequestPath canonical = withoutTrailingSlash(requestPath);
+                    if (canonical != null) {
+                        requestPath = canonical;
+                    }
+                }
                 dispatch(context, requestPath);
             } catch (VirtualMachineError | LinkageError fatal) {
                 exchange.close();
@@ -759,6 +786,14 @@ public final class Volt implements AutoCloseable {
         if (context.responded()) {
             return;
         }
+        if (trailingSlash == TrailingSlash.REDIRECT) {
+            PathPattern.RequestPath canonical = withoutTrailingSlash(requestPath);
+            if (canonical != null) {
+                String query = context.uri().getRawQuery();
+                context.redirect(query == null ? canonical.value() : canonical.value() + "?" + query, 308);
+                return;
+            }
+        }
 
         var candidates = new ArrayList<RouteCandidate>();
         for (Route route : activeRoutes) {
@@ -788,6 +823,27 @@ public final class Volt implements AutoCloseable {
 
         context.pathParameters(selected.match().parameters());
         selected.route().handler().handle(context);
+    }
+
+    /**
+     * The path without its trailing slash, if no route matches {@code path} as is (a
+     * parameter bound to the empty final segment does not count) and some route matches
+     * the shorter path; otherwise {@code null}.
+     */
+    private PathPattern.RequestPath withoutTrailingSlash(PathPattern.RequestPath path) {
+        PathPattern.RequestPath canonical = path.withoutTrailingSlash();
+        if (canonical == null) {
+            return null;
+        }
+        boolean canonicalMatches = false;
+        for (Route route : activeRoutes) {
+            PathPattern pattern = route.pattern();
+            if (pattern.match(path) != null && !pattern.bindsEmptyFinalParameter(path)) {
+                return null;
+            }
+            canonicalMatches |= pattern.match(canonical) != null;
+        }
+        return canonicalMatches ? canonical : null;
     }
 
     private void runFilters(

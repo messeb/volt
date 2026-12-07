@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `Volt.trailingSlash(TrailingSlash)` handles `/users/` when only `/users` is
+  registered: `REDIRECT` answers `308` to the path without the slash (query
+  kept), `IGNORE` routes it as that path with filters seeing the same path.
+  `STRICT` stays the default. Only one slash is removed, routes that match as
+  is win, and a redirect to `//host` or `/\host` is never built
+  ([#99](https://github.com/messeb/volt/issues/99)).
+
 ## [1.11.0] - 2026-12-06
 
 ### Added
