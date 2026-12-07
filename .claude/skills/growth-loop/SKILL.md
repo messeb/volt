@@ -164,14 +164,19 @@ Check: the choice, its ICE score, and one sentence on the runner-up.
    security edge cases (hostile input, limits), configuration rules
    (`requireNew`, null handling), and one real-socket test where the transport
    matters. Then disable the core line once, confirm tests fail, and restore it.
-5. Document: README (feature list, a section with a short example, "Current
-   scope" if a listed gap closes), `CHANGELOG.md` `[Unreleased]`.
+5. Document, following "Documentation" in `CLAUDE.md`: a section with a short
+   example in the matching guide under `docs/` (or a new guide, linked from
+   `docs/README.md`, its neighbours, and the README documentation map), the
+   README feature grid if it is a headline feature, "Current scope" in the
+   README if a listed gap closes, and `CHANGELOG.md` `[Unreleased]`. Run
+   `scripts/docs-check.sh`.
 6. Update the growth plan (**after the feature**): add a Progress entry at the
    top with the research findings (sources, dates), the ICE scores and the
    choice, what shipped, the expected version bump, and what is next. Add new
    ideas from the research to the section 11 table and the competitor notes to
    section 3 when they are new facts.
-7. Run `mvn --batch-mode verify` and `scripts/quickstart-check.sh`.
+7. Run `mvn --batch-mode verify`, `scripts/quickstart-check.sh`, and
+   `scripts/docs-check.sh`.
 8. Push, open the PR from the template (`Closes #{issue}`, label), and wait for
    CI. Fix real failures at the root; report infrastructure failures (Maven
    Central 429) on the PR and ask for a re-run.

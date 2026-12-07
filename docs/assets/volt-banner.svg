@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="280" viewBox="0 0 960 280" role="img" aria-labelledby="title desc">
+  <title id="title">Volt</title>
+  <desc id="desc">Volt: a small, Express-like HTTP framework for Java 21 with zero runtime dependencies.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1020"/>
+      <stop offset="1" stop-color="#1b1446"/>
+    </linearGradient>
+    <linearGradient id="bolt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe36e"/>
+      <stop offset="1" stop-color="#ff9f1c"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffcf3f" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#ffcf3f" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#ffffff" stroke-opacity="0.05" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="960" height="280" rx="24" fill="url(#bg)"/>
+  <rect width="960" height="280" rx="24" fill="url(#grid)"/>
+  <circle cx="176" cy="140" r="120" fill="url(#glow)"/>
+  <path d="M196 38 L120 152 H170 L150 242 L236 118 H184 Z" fill="url(#bolt)" stroke="#fff6c7" stroke-width="3" stroke-linejoin="round"/>
+  <text x="300" y="138" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="92" font-weight="800" letter-spacing="-2">Volt</text>
+  <text x="304" y="184" fill="#c9c6ff" textLength="580" lengthAdjust="spacingAndGlyphs" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="26" font-weight="500">Express-like HTTP for Java 21. Zero dependencies.</text>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17">
+    <rect x="304" y="204" width="580" height="42" rx="10" fill="#ffffff" fill-opacity="0.07" stroke="#ffffff" stroke-opacity="0.12"/>
+    <text x="322" y="231" fill="#e6e6f0" textLength="544" lengthAdjust="spacingAndGlyphs"><tspan fill="#8be9fd">Volt</tspan>.port(8080).get(<tspan fill="#ffe36e">"/hello"</tspan>, ctx -&gt; ctx.text(<tspan fill="#ffe36e">"hi"</tspan>))</text>
+  </g>
+</svg>

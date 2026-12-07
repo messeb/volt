@@ -34,6 +34,10 @@ mvn --batch-mode verify
 scripts/quickstart-check.sh
 ```
 
+```bash
+scripts/docs-check.sh
+```
+
 - `verify` compiles and runs all tests (JUnit Jupiter). Stack traces in the
   output come from tests that throw on purpose; read the exit code and
   `target/surefire-reports/*.txt`, not the log noise.
@@ -41,6 +45,9 @@ scripts/quickstart-check.sh
   `examples/QuickStart.java` (between the `quickstart:example` markers), runs
   it, and checks the documented responses. Run it whenever you touch the README
   quick start or `examples/`.
+- `docs-check.sh` checks every relative link and `#anchor` in `README.md` and
+  `docs/`, and the guide structure below. CI runs it in the `verify` job. Run
+  it whenever you touch Markdown.
 
 ## Code layout
 
@@ -53,6 +60,8 @@ scripts/quickstart-check.sh
 - `examples/` - single-file programs run with `java -cp target/classes File.java`.
   The JDK source launcher runs the first top-level type, so the class with
   `main` must come first (nest records inside it).
+- `docs/` - the user guides, one topic per file, indexed by `docs/README.md`
+  (see "Documentation" below). `docs/assets/` holds the README banner.
 - `docs/growth-hacking/README.md` - the growth plan (see below).
 
 ## Tests
@@ -66,6 +75,45 @@ scripts/quickstart-check.sh
   confirm the tests go red, then restore it.
 - Security, lifecycle, routing, and concurrency changes need regression tests.
 
+## Documentation
+
+`README.md` is the landing page; the details live in guides under `docs/`.
+Keep it that way:
+
+- **README.md** holds only: the banner and pitch, the hello-world snippet, the
+  quick start (between the `quickstart:example` markers, checked by
+  `quickstart-check.sh`), the feature grid (one card per area, each linking its
+  guide), the tour, install (the Maven `<version>` and the `release-download`
+  block, which the Release workflow stamps), the socket-free test teaser, "Why
+  Volt", the documentation map, "Current scope", and the project links. Do not
+  add feature sections to the README.
+- **One guide per topic** in `docs/<topic>.md` (lowercase, hyphenated). Each
+  guide follows the same shape:
+  1. `# Title`, then the breadcrumb `[Docs](README.md) › **Title**`.
+  2. A one-line summary and a short, compiling example first.
+  3. Reference sections (`##`), tables for API lists, then `## See also` with
+     links to related guides.
+  4. A closing `---` and the navigation line
+     `← [Previous](prev.md) · [Docs index](README.md) · [Next](next.md) →`.
+     The reading order is the order of `docs/README.md`; update both neighbours
+     when you insert a guide.
+- **A new feature** goes into the guide it belongs to (a new `##` section plus
+  a row in the guide's API table if it has one) and a `CHANGELOG.md` entry. If
+  it opens a new area, create a guide, add it to `docs/README.md` with a
+  one-line description, to the README documentation map, and, if it is a
+  headline feature, to the README feature grid. Update the
+  [security overview](docs/security.md) table when the feature has a security
+  default.
+- **No versions in `docs/`.** Only `README.md` is stamped by the Release
+  workflow; guides say `X.Y.Z` or link to the README install section.
+- Link with relative paths (`routing.md#limits`, `../README.md#-install`);
+  `docs-check.sh` fails on missing files and anchors. README headings start
+  with an emoji, so their anchors start with `-` (`#-quick-start`).
+- Code examples must compile against the current API. Check new or changed
+  snippets with `javac -cp target/classes` before you commit.
+- Never claim "secure by default" (open maintainer question, section 15 of
+  the growth plan) and never add unsourced claims about competitors.
+
 ## Workflow conventions (enforced by CI)
 
 1. Open an issue first.
@@ -76,7 +124,8 @@ scripts/quickstart-check.sh
    `.github/PULL_REQUEST_TEMPLATE.md`. Label it (`enhancement`, `bug`,
    `documentation`, `ci`, `dependencies`, `refactor`, `breaking-change`); the
    labels drive the release notes.
-4. Update `CHANGELOG.md` under `[Unreleased]` for user-visible changes.
+4. Update `CHANGELOG.md` under `[Unreleased]` for user-visible changes, and
+   the matching guide in `docs/` (see "Documentation").
 5. Conventional commit titles: `feat(scope): ...`, `fix(ci): ...`,
    `docs(growth): ...`.
 6. Merge feature PRs as **squash**. Merge release back-merge PRs

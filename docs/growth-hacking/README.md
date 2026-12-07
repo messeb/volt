@@ -12,6 +12,31 @@ agent generating code for Volt, or a maintainer choosing what to work on next.
 
 Most recent first. Each entry says what changed and what it taught.
 
+### 2026-12-07: documentation split into guides (maintainer request)
+
+Issue [#112](https://github.com/messeb/volt/issues/112), requested by the
+maintainer. The README had grown to about 700 lines, one section per shipped
+feature. It is now a landing page (banner, hello world, feature grid with
+links, a one-chain tour, install, the CI-checked quick start, "Why Volt", a
+documentation map, current scope), and 16 guides under `docs/` carry the
+details, each with a breadcrumb, an example first, "See also", and
+previous/next links. `scripts/docs-check.sh` runs in CI and fails on broken
+links or anchors and on guides missing from the index. `CLAUDE.md` and the
+`growth-loop` skill now send new features to the matching guide instead of a
+new README section.
+
+- **Why it matters.** Section 9 (activation) and idea 3 (a consolidated,
+  verified README) both depend on a README a newcomer can scan in a minute;
+  the guides also give agents one stable page per topic to read.
+- **What it taught.** The README carries two machine-checked contracts (the
+  quick-start markers and the release-stamped versions), so install and quick
+  start must stay in it; guides avoid version numbers. One stale claim
+  surfaced while moving text: `stop()` has no grace period, only `close()`
+  waits five seconds.
+- **Version.** Docs and CI only; no release.
+- **Next.** Idea 4 (`llms.txt` and a user `SKILL.md`) can now point at one
+  guide per topic.
+
 ### 2026-12-07: compression for static files and class path resources (maintainer issue)
 
 Issue [#87](https://github.com/messeb/volt/issues/87), opened by the
