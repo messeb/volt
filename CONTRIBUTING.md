@@ -17,6 +17,9 @@ For anything you want to talk through before writing code, open a
 4. If you change the README quick start or anything in `examples/`, also run
    `scripts/quickstart-check.sh`. It needs `curl` and checks that the README
    block matches `examples/QuickStart.java` and that the example serves.
+5. If you change Markdown, run `scripts/docs-check.sh`. User documentation
+   lives in one guide per topic under [`docs/`](docs/README.md); the README is
+   the landing page. `CLAUDE.md` ("Documentation") describes the layout.
 
 ## Branching
 

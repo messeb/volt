@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The documentation moved from one long README into 16 linked guides under
+  [`docs/`](docs/README.md), one per topic, with a docs index and
+  previous/next navigation. The README is now a landing page with a feature
+  overview, a tour, install, the quick start, and a documentation map.
+  `scripts/docs-check.sh` checks links, anchors, and the guide structure in CI
+  ([#112](https://github.com/messeb/volt/issues/112)).
+
 ## [1.13.0] - 2026-12-07
 
 ### Added

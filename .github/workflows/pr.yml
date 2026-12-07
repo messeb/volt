@@ -79,6 +79,9 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v7
 
+      - name: Check documentation links and structure
+        run: scripts/docs-check.sh
+
       - name: Set up Java
         uses: actions/setup-java@v6
         with:
