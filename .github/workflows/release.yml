@@ -59,10 +59,16 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: maven
           server-id: github
           server-username: GITHUB_ACTOR
           server-password: GITHUB_TOKEN
+
+      - name: Cache Maven repository
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ hashFiles('**/pom.xml') }}
+          restore-keys: maven-
 
       - name: Check branch holds the matching release candidate
         run: |
