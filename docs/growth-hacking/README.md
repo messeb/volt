@@ -1,6 +1,6 @@
 # Volt growth strategy
 
-Status: draft, researched 2026-12-06, progress updated 2026-12-06. Owner:
+Status: draft, researched 2026-12-06, progress updated 2026-12-07. Owner:
 maintainer. Scope: how Volt can
 grow as a small Java HTTP framework for developers and AI coding agents, with
 notes on Domain-Driven Design use.
@@ -11,6 +11,60 @@ agent generating code for Volt, or a maintainer choosing what to work on next.
 ## Progress
 
 Most recent first. Each entry says what changed and what it taught.
+
+### 2026-12-07: trailing slash handling (growth loop, eleventh run)
+
+Issue [#99](https://github.com/messeb/volt/issues/99). Eleventh pass of the
+`growth-loop` skill, started by the scheduled job with the prompt "Do next
+feature"; phase 0 found no open PR and nothing unreleased (only the docs commit
+recording 1.11.0 since `v1.11.0`).
+
+- **Research (read 2026-12-07, search results unless linked).**
+  - Express routers are not strict by default: `/foo` and `/foo/` are the same
+    route unless `strict: true` ([Express router API](https://expressjs.com/de/api/router)).
+  - Javalin has `ignoreTrailingSlashes` in its routing config
+    ([RouterConfig Javadoc](https://javadoc.io/static/io.javalin/javalin/6.0.0-beta.1/io/javalin/config/RouterConfig.html));
+    the 7.x default is *unverified*.
+  - Ktor treats `/test` and `/test/` as different routes and ships an
+    `IgnoreTrailingSlash` plugin (community sources; the ktor.io page was not
+    found, so *unverified* in detail).
+  - Spring Framework 6.0 deprecated trailing slash matching and turned it off;
+    6.2 added `UrlHandlerFilter`, which can redirect to the path without the
+    slash ([6.2.0-M2 post](https://spring.io/blog/2024/05/16/spring-framework-6-2-0-m2-available-now)).
+    Spring's advisories on trailing slashes and request matchers
+    ([CVE-2026-59414](https://spring.io/security/CVE-2026-59414)) show the
+    risk: a filter and a route that disagree on the path let a request through
+    unguarded.
+  - Jooby: no trailing slash option confirmed (*unverified*). Reitit and
+    Akka/Pekko HTTP offer a redirect handler or directive.
+  - Found in the code, not the web: with `/users` and `/users/{id}`
+    registered, `/users/` ran the `{id}` handler with an empty `id`.
+- **ICE.** Trailing slash handling 4 x 7 x 8 = **224** (every reviewed
+  framework addresses it, and the empty-parameter match is a real bug class);
+  health check 162; server-sent events 125 (needs streamed responses);
+  static-file compression 120; multipart uploads 108. Rate limiting and
+  trusted-proxy addresses still **need maintainer**; the docs ideas (3, 4) were
+  skipped again because the run asked for a feature. Trailing slashes won
+  because they make the Express-like claim true for a paper cut every new user
+  hits, in one small run; the health check stays the runner-up and is still
+  one route in Volt.
+- **Shipped.** `Volt.trailingSlash(TrailingSlash)` with `STRICT` (default,
+  unchanged), `REDIRECT` (`308` to the path without one slash, query kept,
+  after before filters so CORS headers reach it, no handler runs), and `IGNORE`
+  (the canonical path is resolved before filters, so `before("/admin", ...)`
+  also guards `/admin/`). A route that matches as is wins; outside `STRICT` a
+  parameter never binds the empty segment after the slash; a target starting
+  with `//` or `/\` is never built.
+- **What it taught.** The JDK `HttpServer` parses a request target of
+  `//evil.example/` as an authority plus `/`, so the open-redirect case cannot
+  be reached over a socket today; the guard is defence in depth, and only the
+  unit test on `RequestPath` turned red when it was removed. The mutation check
+  (IGNORE rewrite off, empty-parameter rule off, host guard off) turned the
+  matching tests red each time.
+- **Version.** New public API, backward compatible: minor, 1.12.0.
+- **Next.** Health check (162) or the docs track (ideas 3 and 4). A streamed
+  response API (`ctx.stream`, new idea 29) would unblock server-sent events and
+  static-file compression.
 
 ### 2026-12-06: typed path parameters (growth loop, tenth run)
 
@@ -992,7 +1046,10 @@ Express has `req.accepts` and `res.format` for `Accept` negotiation; Volt has
 `ctx.accepts(...)` and `NotAcceptable` from 1.10.0.
 Javalin (`pathParamAsClass`) and Jooby (`ctx.path("id").intValue()`) convert
 path parameters; Volt has `pathInt` and `pathLong` from 1.11.0. Helidon SE 4
-ships server-sent events (`SseSink`).
+ships server-sent events (`SseSink`). Express ignores a trailing slash by
+default, Javalin (`ignoreTrailingSlashes`) and Ktor (`IgnoreTrailingSlash`) make
+it an option, and Spring 6 turned matching off and redirects with
+`UrlHandlerFilter`; Volt has opt-in `trailingSlash(...)` from 1.12.0.
 Vert.x's `StaticHandler` CVE history (2019, 2023, 2026) shows
 file serving is where small frameworks get hurt, so Volt's traversal tests are a
 trust asset. Sources are in the 2026-12-06 Progress entry.
@@ -1135,6 +1192,8 @@ judgement, not measurements.
 | 25 | Compression for static files and class path resources | 4 | 6 | 5 | 120 | Second slice of #82: JS and CSS are the largest compressible bodies, but they stream, so it needs a streamed gzip path or cached `.gz` siblings. |
 | 26 | Client address behind a trusted proxy (`trust proxy`, `req.ip`) | 4 | 5 | 6 | 120 | Express `trust proxy`; spoofable unless the last proxy overwrites `X-Forwarded-For`, and client IPs are personal data (section 12). **Needs maintainer**, together with rate limiting (section 15, question 9). |
 | 27 | Typed path parameters (`pathInt`, `pathLong`, `queryLong`) answering `400` | 3 | 7 | 9 | 189 | Javalin `pathParamAsClass`, Jooby `ctx.path("id").intValue()`; a hand-written `parseInt` is a `500`. Rescored 2026-12-06 (tenth run). **Done** ([#94](https://github.com/messeb/volt/issues/94)), with ASCII-only digits. |
+| 28 | Trailing slash handling (`308` redirect or ignore) | 4 | 7 | 8 | 224 | Express `strict: false` by default, Javalin `ignoreTrailingSlashes`, Ktor `IgnoreTrailingSlash`, Spring `UrlHandlerFilter`; `/users/` was a `404`, or the `{id}` route with an empty id. **Done** ([#99](https://github.com/messeb/volt/issues/99)), `STRICT` stays the default. |
+| 29 | Streamed responses (`ctx.stream(InputStream)`, `res.sendFile` equivalent) | 4 | 6 | 5 | 120 | Express `res.sendFile`, Javalin `ctx.result(InputStream)`; prerequisite for server-sent events (16) and static-file compression (25). |
 
 **Not recommended:** paid stars, purchased reviews, astroturfed Reddit or Hacker
 News posts, and "trending" manipulation. These are deceptive, and they undermine
