@@ -233,17 +233,6 @@ class CompressionTest {
     }
 
     @Test
-    void leavesStaticFilesAlone() throws Exception {
-        Files.writeString(temp.resolve("app.js"), LARGE);
-        try (var app = app().compression().staticFiles("/", temp)) {
-            var response = VoltTest.request(app).header("Accept-Encoding", "gzip").get("/app.js");
-            assertEquals(200, response.status());
-            assertNull(response.header("Content-Encoding"));
-            assertEquals(LARGE, response.bodyString());
-        }
-    }
-
-    @Test
     void isOffByDefault() {
         try (var app = app().get("/", context -> context.text(LARGE))) {
             var response = VoltTest.request(app).header("Accept-Encoding", "gzip").get("/");

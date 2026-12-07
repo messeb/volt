@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `compression()` also gzips static files and class path resources of the same
+  compressible types and minimum size, streamed with bounded memory: a gzipped
+  file has no `Content-Length`, `HEAD` gets the same headers as `GET`, `304`
+  stays bodyless, and `Vary`, `no-transform`, an existing `Content-Encoding`,
+  and strong `ETag`s are handled as for in-memory bodies
+  ([#87](https://github.com/messeb/volt/issues/87)).
+
 ## [1.12.0] - 2026-12-07
 
 ### Added

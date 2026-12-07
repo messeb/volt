@@ -45,8 +45,8 @@ Volt.create()
   `NotAcceptable` answers `406`.
 - **ETags** — weak `ETag`s on dynamic `GET` responses and `304 Not Modified`
   for a matching `If-None-Match`, opt-in with one call.
-- **Compression** — gzip for text, JSON, XML, JavaScript, and SVG bodies when
-  the client accepts it, with `Vary: Accept-Encoding`, opt-in with one call.
+- **Compression** — gzip for text, JSON, XML, JavaScript, and SVG bodies,
+  static files and class path resources included, when the client accepts it, with `Vary: Accept-Encoding`, opt-in with one call.
 - **Request logging** — one line per request, with no query strings, headers,
   or client addresses in it.
 - **Request IDs** — read a safe `X-Request-Id` or generate one, return it on
@@ -576,9 +576,16 @@ Volt.port(8080)
 memory (`text`, `html`, `json`, `bytes`) of any status that has a body, errors
 included, and only compressible types: `text/*`, JSON (`+json` too), XML
 (`+xml` too), JavaScript, and SVG. Images, archives, and unknown types are sent
-as they are, and so is any body that gzip would not make smaller. Static files
-and class path resources are not compressed yet. Gzip uses `java.util.zip`, so
-there is no dependency.
+as they are, and so is any body that gzip would not make smaller. Gzip uses
+`java.util.zip`, so there is no dependency.
+
+Static files and class path resources (`staticFiles`, `staticResources`) follow
+the same rules for type and minimum size, and are gzipped while they stream, so
+a large bundle never sits in memory. A gzipped file is sent without
+`Content-Length`, `HEAD` gets the same headers as `GET`, and `304 Not Modified`
+stays bodyless. Unlike an in-memory body, a streamed file cannot be compared
+with its gzip size first, so a text file that does not compress can grow by a
+few bytes.
 
 `Accept-Encoding` is parsed strictly: `gzip;q=0` refuses gzip even next to
 `*`, and a malformed field means no compression. Every response that could have

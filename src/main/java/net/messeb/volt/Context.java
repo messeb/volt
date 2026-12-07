@@ -25,6 +25,7 @@ import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
+import java.util.zip.GZIPOutputStream;
 
 public final class Context {
     private static final byte[] EMPTY = new byte[0];
@@ -46,6 +47,7 @@ public final class Context {
     private URL responseResource;
     private boolean responseSelected;
     private boolean committed;
+    private int streamCompressionMinimum = -1;
     private String requestIdHeader;
     private String requestId;
     private List<Map.Entry<String, String>> securityHeaders = List.of();
@@ -644,6 +646,7 @@ public final class Context {
         responseFile = null;
         responseResource = null;
         responseSelected = false;
+        streamCompressionMinimum = -1;
     }
 
     void errorJson(String message) {
@@ -700,11 +703,16 @@ public final class Context {
             Headers target = exchange.getResponseHeaders();
             target.putAll(responseHeaders);
             applyDefaultHeaders(target);
-            target.set("Content-Length", Long.toString(length));
+            boolean gzip = negotiateStreamCompression(target, length);
+            if (!gzip) {
+                target.set("Content-Length", Long.toString(length));
+            }
             committed = true;
-            exchange.sendResponseHeaders(status, head || length == 0 ? -1 : length);
+            exchange.sendResponseHeaders(status, head || length == 0 ? -1 : gzip ? 0 : length);
             if (!head && length > 0) {
-                OutputStream output = exchange.getResponseBody();
+                OutputStream output = gzip
+                        ? new GZIPOutputStream(exchange.getResponseBody(), FILE_BUFFER_SIZE)
+                        : exchange.getResponseBody();
                 ByteBuffer buffer = ByteBuffer.allocate((int) Math.min(FILE_BUFFER_SIZE, length));
                 long remaining = length;
                 while (remaining > 0) {
@@ -715,6 +723,9 @@ public final class Context {
                     }
                     output.write(buffer.array(), 0, read);
                     remaining -= read;
+                }
+                if (output instanceof GZIPOutputStream compressed) {
+                    compressed.finish();
                 }
             }
         } finally {
@@ -731,15 +742,19 @@ public final class Context {
                 Headers target = exchange.getResponseHeaders();
                 target.putAll(responseHeaders);
                 applyDefaultHeaders(target);
-                if (length >= 0) {
+                boolean gzip = negotiateStreamCompression(target, length);
+                if (length >= 0 && !gzip) {
                     target.set("Content-Length", Long.toString(length));
                 } else {
                     target.remove("Content-Length");
                 }
                 committed = true;
-                exchange.sendResponseHeaders(status, head || length == 0 ? -1 : Math.max(length, 0));
+                exchange.sendResponseHeaders(
+                        status, head || length == 0 ? -1 : gzip ? 0 : Math.max(length, 0));
                 if (!head && length != 0) {
-                    OutputStream output = exchange.getResponseBody();
+                    OutputStream output = gzip
+                            ? new GZIPOutputStream(exchange.getResponseBody(), FILE_BUFFER_SIZE)
+                            : exchange.getResponseBody();
                     byte[] buffer = new byte[FILE_BUFFER_SIZE];
                     long remaining = length < 0 ? Long.MAX_VALUE : length;
                     while (remaining > 0) {
@@ -752,6 +767,9 @@ public final class Context {
                         }
                         output.write(buffer, 0, read);
                         remaining -= read;
+                    }
+                    if (output instanceof GZIPOutputStream compressed) {
+                        compressed.finish();
                     }
                 }
             }
@@ -796,12 +814,18 @@ public final class Context {
      * response could have been compressed.
      */
     void applyCompression(int minimumBytes) {
-        if (committed || !responseSelected || responseFile != null || responseResource != null
-                || bodyForbidden(status) || responseBody.length == 0
-                || responseBody.length < minimumBytes
+        if (committed || !responseSelected || bodyForbidden(status)
                 || responseHeaders.containsKey("Content-Encoding")
                 || !Compression.compressible(responseHeaders.getFirst("Content-Type"))
                 || Compression.noTransform(responseHeaders.get("Cache-Control"))) {
+            return;
+        }
+        if (responseFile != null || responseResource != null) {
+            // The length of a streamed body is known only when it is opened, in commit().
+            streamCompressionMinimum = minimumBytes;
+            return;
+        }
+        if (responseBody.length == 0 || responseBody.length < minimumBytes) {
             return;
         }
         if (!Compression.varyCovers(responseHeaders.get("Vary"))) {
@@ -821,6 +845,32 @@ public final class Context {
             // The bytes differ from the identity encoding, so a strong tag would be wrong.
             responseHeaders.set("ETag", "W/" + etag.get(0));
         }
+    }
+
+    /**
+     * For a streamed file or resource that {@link #applyCompression(int)} found eligible:
+     * once its length is known, adds {@code Vary: Accept-Encoding} and, if the client
+     * accepts gzip, switches {@code target} to a gzip body of unknown length. A body of
+     * unknown length, empty, or below the minimum is sent as is, without {@code Vary}.
+     */
+    private boolean negotiateStreamCompression(Headers target, long length) {
+        int minimumBytes = streamCompressionMinimum;
+        if (minimumBytes < 0 || length <= 0 || length < minimumBytes) {
+            return false;
+        }
+        if (!Compression.varyCovers(target.get("Vary"))) {
+            target.add("Vary", "Accept-Encoding");
+        }
+        if (!Compression.acceptsGzip(exchange.getRequestHeaders().get("Accept-Encoding"))) {
+            return false;
+        }
+        target.set("Content-Encoding", "gzip");
+        target.remove("Content-Length");
+        List<String> etag = target.get("ETag");
+        if (etag != null && etag.size() == 1 && ETags.valid(etag.get(0)) && !etag.get(0).startsWith("W/")) {
+            target.set("ETag", "W/" + etag.get(0));
+        }
+        return true;
     }
 
     void securityHeaders(List<Map.Entry<String, String>> headers) {
