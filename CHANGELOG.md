@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `ctx.stream(StreamWriter, contentType)` and `ctx.stream(InputStream,
+  contentType)` send a chunked body written while it is produced, with
+  `flush()` pushing data to the client as it happens. The writer runs after
+  filters and exception mappers, not for `HEAD`; an `InputStream` is always
+  closed. A writer that throws, or a client that goes away, closes the
+  connection without the final chunk, so a cut-off body never looks complete
+  ([#114](https://github.com/messeb/volt/issues/114)).
+
 ### Changed
 
 - The documentation moved from one long README into 16 linked guides under

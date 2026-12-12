@@ -12,6 +12,67 @@ agent generating code for Volt, or a maintainer choosing what to work on next.
 
 Most recent first. Each entry says what changed and what it taught.
 
+### 2026-12-07: streamed responses (growth loop, twelfth run)
+
+Issue [#114](https://github.com/messeb/volt/issues/114). Twelfth pass of the
+`growth-loop` skill, started by the scheduled job with the prompt "Do next
+feature"; phase 0 found no open PR and nothing unreleased (only docs commits
+since `v1.13.0`).
+
+- **Research (read 2026-12-07, search results unless linked).**
+  - Javalin 7 writes a string or an `InputStream` with `ctx.result(...)` and
+    has `ctx.writeSeekableStream(...)` for audio and video
+    ([7.0.0 notes](https://javalin.io/news/javalin-7.0.0-stable.html),
+    [5.x docs](https://javalin.io/archive/docs/v5.6.X.html)); a reported issue
+    says a video served with `ctx.result(InputStream)` stopped early in ffplay
+    (*unverified*, third-party mirror).
+  - Javalin `app.sse(path, client -> ...)` with `SseClient`, `onClose`, and
+    `keepAlive()` ([6.1.1 Javadoc](https://javadoc.io/static/io.javalin/javalin/6.1.1/io/javalin/http/sse/SseClient.html));
+    Jooby has `ServerSentEmitter` and `ctx.upgrade(...)`
+    ([3.0.9 Javadoc](https://javadoc.io/static/io.jooby/jooby/3.0.9/io.jooby/io/jooby/ServerSentEmitter.html)).
+  - Express request timeouts are the `connect-timeout` middleware, which its
+    own docs advise against as top-level middleware
+    ([Express timeout](https://expressjs.com/en/resources/middleware/timeout)).
+  - Express `res.sendFile` defaults could not be read from a primary source;
+    `serve-static` 2.x changed the `dotfiles` default to `ignore` (npm README
+    mirrors, *unverified*).
+  - Found by experiment, not the web: when a JDK `HttpServer` handler throws
+    after sending chunked headers without closing the exchange, the server
+    drops the connection without the final `0` chunk; closing the exchange
+    instead ends the body normally, so a failed stream would look complete.
+- **ICE.** Streamed responses rescored 5 x 7 x 6 = **210** (Javalin and
+  Express confirm the shape, it unblocks server-sent events, and the streamed
+  file path from 1.13.0 already showed how to commit a body of unknown length);
+  health check 162; request timeouts 4 x 5 x 5 = 100 (new idea 30; a handler
+  on a virtual thread cannot be stopped safely, so it would only answer
+  early); server-sent events 125 until streams exist; multipart uploads 108.
+  Rate limiting and trusted-proxy addresses still **need maintainer**; the
+  docs ideas (3, 4) were skipped because the run asked for a feature.
+  Streaming won because it closes a real gap (every body had to fit in memory)
+  and is the base for idea 16; the health check stays the runner-up and is
+  still one route in Volt.
+- **Shipped.** `ctx.stream(StreamWriter, contentType)` and
+  `ctx.stream(InputStream, contentType)`: the writer runs once after filters
+  and exception mappers, the body is chunked, and `flush()` pushes data out.
+  `HEAD` skips the writer, `etags()` and `compression()` skip the body, an
+  `InputStream` is always closed (also when a mapper replaces the response),
+  and a status without a body is refused before or after. A writer that
+  throws, or a client that leaves, drops the connection without the final
+  chunk, logged at `WARNING` (`DEBUG` for a disconnect); nothing reaches the
+  client. `stop()` cuts open streams off.
+- **What it taught.** The mutation check (abort that closes the exchange,
+  reset that leaks the stream, the ETag guard, the status guard, writes after
+  the writer returns) turned the matching tests red. The compression guard did
+  not: an empty in-memory body already returned early, so it stays as
+  defence in depth. Two real-socket tests first took five seconds each because
+  `close()` waits out its grace period while a keep-alive connection is open;
+  `stop()` in the test fixes that. Static files and resources still end a
+  failed chunked body normally; the same abort could apply there (follow-up).
+- **Version.** New public API, backward compatible: minor, 1.14.0.
+- **Next.** Server-sent events on top of `ctx.stream` (idea 16: event
+  formatting, keep-alive comments, `Last-Event-ID`), or the health check
+  (162).
+
 ### 2026-12-07: documentation split into guides (maintainer request)
 
 Issue [#112](https://github.com/messeb/volt/issues/112), requested by the
@@ -1142,7 +1203,7 @@ Express has `req.accepts` and `res.format` for `Accept` negotiation; Volt has
 `ctx.accepts(...)` and `NotAcceptable` from 1.10.0.
 Javalin (`pathParamAsClass`) and Jooby (`ctx.path("id").intValue()`) convert
 path parameters; Volt has `pathInt` and `pathLong` from 1.11.0. Helidon SE 4
-ships server-sent events (`SseSink`). Express ignores a trailing slash by
+ships server-sent events (`SseSink`). Javalin has `app.sse` with `SseClient` and Jooby `ServerSentEmitter`; Javalin streams with `ctx.result(InputStream)`, and Volt has `ctx.stream(...)` from 1.14.0. Express ignores a trailing slash by
 default, Javalin (`ignoreTrailingSlashes`) and Ktor (`IgnoreTrailingSlash`) make
 it an option, and Spring 6 turned matching off and redirects with
 `UrlHandlerFilter`; Volt has opt-in `trailingSlash(...)` from 1.12.0.
@@ -1289,7 +1350,8 @@ judgement, not measurements.
 | 26 | Client address behind a trusted proxy (`trust proxy`, `req.ip`) | 4 | 5 | 6 | 120 | Express `trust proxy`; spoofable unless the last proxy overwrites `X-Forwarded-For`, and client IPs are personal data (section 12). **Needs maintainer**, together with rate limiting (section 15, question 9). |
 | 27 | Typed path parameters (`pathInt`, `pathLong`, `queryLong`) answering `400` | 3 | 7 | 9 | 189 | Javalin `pathParamAsClass`, Jooby `ctx.path("id").intValue()`; a hand-written `parseInt` is a `500`. Rescored 2026-12-06 (tenth run). **Done** ([#94](https://github.com/messeb/volt/issues/94)), with ASCII-only digits. |
 | 28 | Trailing slash handling (`308` redirect or ignore) | 4 | 7 | 8 | 224 | Express `strict: false` by default, Javalin `ignoreTrailingSlashes`, Ktor `IgnoreTrailingSlash`, Spring `UrlHandlerFilter`; `/users/` was a `404`, or the `{id}` route with an empty id. **Done** ([#99](https://github.com/messeb/volt/issues/99)), `STRICT` stays the default. |
-| 29 | Streamed responses (`ctx.stream(InputStream)`, `res.sendFile` equivalent) | 4 | 6 | 5 | 120 | Express `res.sendFile`, Javalin `ctx.result(InputStream)`; prerequisite for server-sent events (16) and static-file compression (25). |
+| 29 | Streamed responses (`ctx.stream(InputStream)`, `res.sendFile` equivalent) | 5 | 7 | 6 | 210 | Express `res.write`, Javalin `ctx.result(InputStream)`; prerequisite for server-sent events (16). Rescored 2026-12-07 (twelfth run). **Done** ([#114](https://github.com/messeb/volt/issues/114)) as `ctx.stream(...)`; a failed stream drops the connection. |
+| 30 | Request timeouts (`connect-timeout` equivalent) | 4 | 5 | 5 | 100 | Express `connect-timeout`, advised against as top-level middleware; a virtual-thread handler cannot be stopped safely, so it could only answer `503` early. |
 
 **Not recommended:** paid stars, purchased reviews, astroturfed Reddit or Hacker
 News posts, and "trending" manipulation. These are deceptive, and they undermine

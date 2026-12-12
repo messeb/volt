@@ -741,6 +741,7 @@ public final class Volt implements AutoCloseable {
                     }
                 }
             }
+            Context.StreamAborted aborted = null;
             try {
                 if (etags) {
                     context.applyEtag();
@@ -750,6 +751,14 @@ public final class Volt implements AutoCloseable {
                     context.applyCompression(minimumBytes);
                 }
                 context.commit();
+            } catch (Context.StreamAborted exception) {
+                // The exchange stays open on purpose: throwing it out of the handler makes the
+                // server drop the connection, so the body is never ended with its last chunk.
+                aborted = exception;
+                LOGGER.log(
+                        exception.clientGone() ? System.Logger.Level.DEBUG : System.Logger.Level.WARNING,
+                        "streamed response was aborted",
+                        exception.getCause());
             } catch (IOException exception) {
                 exchange.close();
                 LOGGER.log(System.Logger.Level.WARNING, "failed to write HTTP response", exception);
@@ -758,6 +767,9 @@ public final class Volt implements AutoCloseable {
                 LOGGER.log(System.Logger.Level.ERROR, "invalid HTTP response", exception);
             }
             logRequest(context, startedNanos);
+            if (aborted != null) {
+                throw aborted;
+            }
         } finally {
             requestFinished();
         }

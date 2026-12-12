@@ -21,7 +21,9 @@ Volt.port(8080)
 memory (`text`, `html`, `json`, `bytes`) of any status that has a body, errors
 included, and only compressible types: `text/*`, JSON (`+json` too), XML
 (`+xml` too), JavaScript, and SVG. Images, archives, and unknown types are sent
-as they are, and so is any body that gzip would not make smaller. Gzip uses
+as they are, and so is any body that gzip would not make smaller.
+[Streamed bodies](responses.md#streamed-responses) (`ctx.stream`) are never
+compressed. Gzip uses
 `java.util.zip`, so there is no dependency.
 
 ## Static files and class path resources

@@ -32,6 +32,9 @@ rounds that transport delay down so `stop(Duration)` does not extend the
 caller's grace period; sub-second grace therefore stops transport admission
 immediately and cannot guarantee draining. Shutdown is best-effort, and
 handlers that ignore interruption may outlive the requested grace period.
+A [streamed response](responses.md#streamed-responses) that is still writing
+when the grace period ends is cut off: its connection is closed and its writer
+interrupted, so a long-lived event stream does not hold shutdown open.
 
 ## Virtual threads
 

@@ -22,6 +22,7 @@ Volt.port(8080)
 | `html(String)` | `text/html; charset=utf-8` |
 | `json(Object)` | `application/json; charset=utf-8`, via the [JSON codec](json.md) |
 | `bytes(byte[], contentType)` | raw bytes with your content type |
+| `stream(writer, contentType)`, `stream(inputStream, contentType)` | a chunked body written as it is produced, see [Streamed responses](#streamed-responses) |
 | `empty()` | no body |
 | `redirect(location)`, `redirect(location, status)` | `302`, or any `3xx`, with `Location` |
 | `status(int)` | the status code; set it before the body |
@@ -37,6 +38,66 @@ body.
 Responses are written after the [after middleware](middleware.md) has run, so
 it can still change headers. Throwing an exception instead of responding sends
 an error; see [Errors](errors.md).
+
+## Streamed responses
+
+```java
+Volt.port(8080)
+    .get("/export.csv", ctx -> ctx
+        .attachment("export.csv")
+        .stream(output -> {
+            for (Order order : orders.all()) {
+                output.write((order.id() + "," + order.total() + "\n").getBytes(UTF_8));
+            }
+        }, "text/csv; charset=utf-8"))
+    .get("/backup", ctx -> ctx.stream(blobs.open("backup.tar"), "application/x-tar"))
+    .start();
+```
+
+`ctx.stream(writer, contentType)` sends a body that is written while it is
+produced, so a large export or a proxied download never sits in memory, like
+writing to Express's `res` or Javalin's `ctx.result(InputStream)`. The
+`StreamWriter` runs once, after the [after middleware](middleware.md) and any
+[exception mapper](errors.md), when the status and headers are sent; the body
+goes out with `Transfer-Encoding: chunked` and no `Content-Length`. Call
+`output.flush()` to push what was written so far to the client, for example
+one event at a time:
+
+```java
+Volt.port(8080)
+    .get("/events", ctx -> ctx
+        .header("Cache-Control", "no-store")
+        .stream(output -> {
+            for (int tick = 1; tick <= 3; tick++) {
+                output.write(("data: tick " + tick + "\n\n").getBytes(UTF_8));
+                output.flush();
+                Thread.sleep(1_000);
+            }
+        }, "text/event-stream"))
+    .start();
+```
+
+`ctx.stream(inputStream, contentType)` copies a stream to its end. Volt always
+closes it: after it is sent, when an exception mapper replaces the response,
+for `HEAD`, and when `stream` itself throws.
+
+- **Failures.** If the writer throws, or the client goes away, the connection
+  is closed without the body's final chunk, so a client or proxy sees a
+  cut-off response rather than a complete one. Nothing about the failure is
+  written to the client. The failure is logged at `WARNING`, or at `DEBUG`
+  when the client disconnected, and the request log records the status that
+  was sent.
+- **The stream.** `close()` ends the writer's output, not the response. The
+  stream is valid only until the writer returns; writes after that throw
+  `IOException`. Writes from several threads are serialized.
+- **What is skipped.** `HEAD` gets the headers and the writer does not run.
+  [ETags](etags.md) and [compression](compression.md) leave streamed bodies
+  alone, because the length is unknown and buffering would hold back events.
+- **Rules.** As for other bodies, a second body or a status without one
+  (`204`, `304`) throws, before or after `stream`.
+- **Lifecycle.** A writer runs on the request's virtual thread for as long as
+  it writes. `stop()` closes open connections and interrupts writers that are
+  still running after the grace period; see [Lifecycle](lifecycle.md).
 
 ## Downloads
 
@@ -106,7 +167,9 @@ not echo the request's `Accept` value.
 ## See also
 
 - [ETags and 304](etags.md) and [Compression](compression.md), which work on
-  the response after the handler.
+  the response after the handler and skip streamed bodies.
+- [Static files](static-files.md) for files on disk or on the class path,
+  with caching headers.
 - [Security headers](security.md#security-headers), added to every response.
 
 ---
